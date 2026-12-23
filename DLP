@@ -1,0 +1,2603 @@
+local Players = game:GetService("Players")
+local Lighting = game:GetService("Lighting")
+local UIS = game:GetService("UserInputService")
+local Run = game:GetService("RunService")
+local Tween = game:GetService("TweenService")
+local Market = game:GetService("MarketplaceService")
+local GuiService = game:GetService("GuiService")
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+for _, n in {"DLPGui", "DLPOverlay", "DLPLauncher"} do
+	if playerGui:FindFirstChild(n) then playerGui[n]:Destroy() end
+end
+
+local rgb, px, V2, V3 = Color3.fromRGB, UDim2.fromOffset, Vector2.new, Vector3.new
+local BG, SIDE, CARD, ROW, WHITE, GREY = rgb(13,13,20), rgb(19,19,29), rgb(27,28,41), rgb(50,52,72), rgb(245,246,252), rgb(143,148,172)
+local BLACK, MID = Color3.new(), V2(0.5, 0.5)
+local accent = rgb(132,96,255)
+local SWATCHES = {rgb(80,255,170), rgb(90,170,255), rgb(190,110,255), rgb(255,110,180), rgb(255,180,80), rgb(255,70,70), rgb(235,240,250), rgb(20,20,30)}
+
+local function make(class, props, parent)
+	local o = Instance.new(class)
+	for k, v in props do o[k] = v end
+	o.Parent = parent
+	return o
+end
+local function round(o, r) make("UICorner", {CornerRadius = r and UDim.new(0, r) or UDim.new(1, 0)}, o) return o end
+local function stroke(o, c, t, a) make("UIStroke", {Color = c or ROW, Thickness = t or 1, Transparency = a or 0, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, o) return o end
+local function label(parent, text, pos, size, textSize, color, font)
+	return make("TextLabel", {Text = text, Position = pos, Size = size, BackgroundTransparency = 1, TextColor3 = color or WHITE, ZIndex = 2,
+		Font = font or Enum.Font.BuilderSansMedium, TextSize = textSize or 15, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true}, parent)
+end
+local function button(parent, text, pos, size, color)
+	return round(make("TextButton", {Text = text, Position = pos or UDim2.new(), Size = size, BackgroundColor3 = color or ROW, AutoButtonColor = true,
+		TextColor3 = WHITE, Font = Enum.Font.BuilderSansBold, TextSize = 15, ZIndex = 2}, parent), 9)
+end
+local function pressed(i) return i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 end
+local accented = {}
+local function themed(f) table.insert(accented, f) f() end
+
+local gui = make("ScreenGui", {Name = "DLPGui", ResetOnSpawn = false, DisplayOrder = 10, ZIndexBehavior = Enum.ZIndexBehavior.Sibling}, nil)
+local overlay = make("ScreenGui", {Name = "DLPOverlay", ResetOnSpawn = false, DisplayOrder = 1, ScreenInsets = Enum.ScreenInsets.None}, nil)
+local floating = make("ScreenGui", {Name = "DLPLauncher", ResetOnSpawn = false, DisplayOrder = 11, ScreenInsets = Enum.ScreenInsets.None, ZIndexBehavior = Enum.ZIndexBehavior.Sibling}, nil)
+
+---------------------------------------------------------------- black hole art + button
+local spins, books = {}, {}
+local RED_HOLE = {rgb(255,40,50), rgb(255,70,70), rgb(255,110,90)}
+local BLUE_HOLE = {rgb(70,130,255), rgb(120,190,255), rgb(200,230,255)}
+local function holeArt(parent, tint, coreColor)
+	local function layer(id, size, color, z)
+		return make("ImageLabel", {BackgroundTransparency = 1, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(size, size),
+			Image = "rbxassetid://" .. id, ImageColor3 = color, ZIndex = z}, parent)
+	end
+	local function spin(id, size, color, z, speed) table.insert(spins, {layer(id, size, color, z), speed}) end
+	local function book(id, size, color, z, fps)
+		local i = layer(id, size, color, z)
+		i.ImageRectSize = V2(256, 256)
+		table.insert(books, {i, fps})
+	end
+	spin("98972505760150", 1.75, tint[1], 1, 20)
+	spin("129970553305560", 1.55, tint[2], 2, 75)
+	spin("17223810605", 1.3, tint[3], 3, 140)
+	book("117784751087297", 1.35, tint[2], 4, 14)
+	round(make("Frame", {AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.46, 0.46), BackgroundColor3 = coreColor, BorderSizePixel = 0, ZIndex = 5}, parent))
+	book("95140503372994", 1.45, tint[1], 6, 18)
+	book("86779984483816", 1.45, tint[3], 7, 18)
+	book("138739980771660", 1.6, tint[2], 8, 18)
+end
+local function swirl()
+	local t = os.clock()
+	for i = #spins, 1, -1 do
+		local s = spins[i]
+		if s[1].Parent then s[1].Rotation = (t * s[2]) % 360 else table.remove(spins, i) end
+	end
+	for i = #books, 1, -1 do
+		local b = books[i]
+		if b[1].Parent then
+			local f = math.floor(t * b[2]) % 16
+			b[1].ImageRectOffset = V2((f % 4) * 256, (f // 4) * 256)
+		else table.remove(books, i) end
+	end
+end
+local launcher = round(make("TextButton", {Name = "BlackHole", Text = "", AutoButtonColor = false, AnchorPoint = MID, Size = px(52, 52), BackgroundColor3 = BLACK, BackgroundTransparency = 0.25}, floating))
+local function earthArt(parent) -- half living Earth, half creepy Earth
+	local view = make("ViewportFrame", {BackgroundTransparency = 1, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1.15, 1.15),
+		Ambient = rgb(150,150,160), LightColor = WHITE, LightDirection = V3(-1, -1, -1)}, parent)
+	local camera = make("Camera", {FieldOfView = 30}, view)
+	view.CurrentCamera = camera
+	local function dot(pos, size, color)
+		make("Part", {Shape = Enum.PartType.Ball, Size = V3(size, size, size), Position = pos, Color = color, Material = Enum.Material.SmoothPlastic, Anchored = true}, view)
+	end
+	for i = 0, 419 do
+		local h = 1 - (i + 0.5) / 210
+		local r, an = math.sqrt(1 - h * h), i * 2.39996
+		local n = V3(math.cos(an) * r, h, math.sin(an) * r)
+		local land = math.noise(n.X * 2.1 + 5, n.Y * 2.1, n.Z * 2.1) > 0.05
+		local color
+		if n.X < 0 then
+			color = math.abs(n.Y) > 0.88 and WHITE or land and rgb(65,155,70) or rgb(30,100,215)
+		else
+			color = land and rgb(115,112,110) or rgb(165,10,20)
+		end
+		dot(n, land and 0.27 or 0.23, color)
+	end
+	dot(Vector3.zero, 1.95, rgb(40,30,50))
+	local spinning
+	view.Destroying:Connect(function() spinning:Disconnect() end)
+	spinning = Run.RenderStepped:Connect(function()
+		local t = os.clock()
+		local an = t * 0.7
+		camera.CFrame = CFrame.lookAt(V3(math.sin(an) * 4.4, 0.9, math.cos(an) * 4.4), Vector3.zero)
+		view.Position = UDim2.new(0.5, 0, 0.5, math.sin(t * 2) * 4)
+	end)
+end
+launcher.BackgroundTransparency = 1
+earthArt(launcher)
+
+---------------------------------------------------------------- window
+local CYAN = rgb(70,215,255)
+local main = round(make("Frame", {Visible = false, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = px(640, 380), BackgroundColor3 = BG, BackgroundTransparency = 0.03, Active = true}, gui), 16)
+local mainStroke = make("UIStroke", {Thickness = 2.5, Color = WHITE}, main)
+local mainGrad = make("UIGradient", {Rotation = 20}, mainStroke)
+local scale = make("UIScale", {}, main)
+local side = round(make("Frame", {Size = UDim2.new(0, 160, 1, 0), BackgroundColor3 = SIDE, Active = true}, main), 16)
+make("Frame", {Position = UDim2.new(1, -18, 0, 0), Size = UDim2.new(0, 18, 1, 0), BackgroundColor3 = SIDE, BorderSizePixel = 0}, side)
+local logo = round(make("Frame", {Position = px(12, 11), Size = px(34, 34), BackgroundColor3 = accent, ZIndex = 2}, side), 9)
+label(logo, "D", UDim2.new(), UDim2.fromScale(1, 1), 22, WHITE, Enum.Font.BuilderSansExtraBold).TextXAlignment = Enum.TextXAlignment.Center
+label(side, "DLP Studio", px(54, 11), px(104, 19), 17, WHITE, Enum.Font.BuilderSansExtraBold)
+round(make("Frame", {Position = px(55, 36), Size = px(6, 6), BackgroundColor3 = rgb(60,220,140), BorderSizePixel = 0, ZIndex = 2}, side))
+label(side, "shader studio", px(66, 31), px(92, 16), 11, GREY)
+local search = stroke(round(make("TextBox", {Position = px(12, 56), Size = px(136, 30), BackgroundColor3 = CARD, Text = "", PlaceholderText = "Search tabs...",
+	PlaceholderColor3 = GREY, TextColor3 = WHITE, TextSize = 14, Font = Enum.Font.BuilderSansMedium, ClearTextOnFocus = false, ZIndex = 2}, side), 15), WHITE, 1, 0.85)
+local navList = make("Frame", {Position = px(10, 94), Size = px(140, 236), BackgroundTransparency = 1, ZIndex = 2}, side)
+make("UIListLayout", {Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder}, navList)
+themed(function()
+	logo.BackgroundColor3 = accent
+	mainGrad.Color = ColorSequence.new({ColorSequenceKeypoint.new(0, CYAN), ColorSequenceKeypoint.new(0.4, accent), ColorSequenceKeypoint.new(0.7, rgb(235,110,230)), ColorSequenceKeypoint.new(1, CYAN)})
+end)
+local header = make("Frame", {Position = px(160, 0), Size = UDim2.new(1, -160, 0, 54), BackgroundTransparency = 1, Active = true}, main)
+local quick = stroke(button(header, "Quick Pages  v", px(12, 12), px(136, 30), CARD), WHITE, 1, 0.85)
+local title = label(header, "", px(162, 12), px(160, 30), 17, GREY, Enum.Font.BuilderSansBold)
+local stats = label(header, "", px(0, 0), px(200, 14), 11, GREY) -- moved to the Home page below
+local function headBtn(text, x) return stroke(round(button(header, text, UDim2.new(1, x, 0, 12), px(30, 30), CARD)), WHITE, 1, 0.82) end
+local close, maximize, minimize = headBtn("X", -42), headBtn("[ ]", -78), headBtn("-", -114)
+local body = make("Frame", {Position = px(172, 56), Size = UDim2.new(1, -182, 1, -64), BackgroundTransparency = 1}, main)
+
+local screens, navs, current, allPages = {}, {}, nil, {}
+local popups = {}
+local function closePopups() for _, p in popups do p:Destroy() end table.clear(popups) end
+local function paintNav()
+	for n, b in navs do
+		local on = n == current
+		b.BackgroundTransparency = on and 0 or 1
+		b.BackgroundColor3 = accent
+		b.Bar.BackgroundColor3 = accent:Lerp(WHITE, 0.4)
+		b.Bar.Visible, b.Arrow.Visible = on, on
+		b.Cap.TextColor3 = on and WHITE or GREY
+	end
+end
+local function show(name)
+	closePopups()
+	current = name
+	for n, f in screens do f.Visible = n == name end
+	title.Text = name
+	screens[name].Position = px(30, 0)
+	Tween:Create(screens[name], TweenInfo.new(0.25, Enum.EasingStyle.Quint), {Position = px(0, 0)}):Play()
+	paintNav()
+end
+table.insert(accented, paintNav)
+local function screen(name, order)
+	screens[name] = make("Frame", {Name = name, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false}, body)
+	local b = button(navList, "", nil, px(140, 30), accent)
+	b.LayoutOrder = order
+	make("UIGradient", {Transparency = NumberSequence.new(0.25, 0.8)}, b)
+	round(make("Frame", {Name = "Bar", Position = px(6, 7), Size = px(3, 16), BorderSizePixel = 0, ZIndex = 3}, b))
+	label(b, name, px(18, 0), UDim2.new(1, -38, 1, 0), 15, GREY, Enum.Font.BuilderSansBold).Name = "Cap"
+	label(b, ">", UDim2.new(1, -20, 0, 0), UDim2.new(0, 14, 1, 0), 15, WHITE, Enum.Font.BuilderSansBold).Name = "Arrow"
+	navs[name] = b
+	b.Activated:Connect(function() show(name) end)
+end
+for i, n in {"Home", "Shader", "World", "Player", "Animation", "Settings", "Profile"} do screen(n, i) end
+search:GetPropertyChangedSignal("Text"):Connect(function()
+	local q = search.Text:lower()
+	for n, b in navs do
+		local hay = n
+		for _, e in allPages do if e.window == n then hay ..= " " .. e.name end end
+		b.Visible = q == "" or string.find(hay:lower(), q, 1, true) ~= nil
+	end
+end)
+local avatarImage = `rbxthumb://type=AvatarHeadShot&id={player.UserId}&w=150&h=150`
+local avatar = stroke(round(make("ImageButton", {Position = UDim2.new(0, 14, 1, -44), Size = px(32, 32), BackgroundColor3 = ROW, Image = avatarImage, ZIndex = 2}, side)), WHITE, 1, 0.6)
+local who = label(side, player.DisplayName, UDim2.new(0, 54, 1, -44), px(100, 32), 13, GREY)
+avatar.Activated:Connect(function() show("Profile") end)
+quick.Activated:Connect(function()
+	closePopups()
+	local shade = round(make("TextButton", {Text = "", AutoButtonColor = false, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 20}, main), 16)
+	local box = stroke(round(make("ScrollingFrame", {Position = px(172, 46), Size = px(220, 270), BackgroundColor3 = BG, BorderSizePixel = 0, ScrollBarThickness = 3,
+		AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new()}, shade), 10), accent, 1.5)
+	make("UIListLayout", {Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder}, box)
+	table.insert(popups, shade)
+	for i, e in allPages do
+		local b = button(box, e.window .. "  /  " .. e.name, nil, UDim2.new(1, -4, 0, 30), CARD)
+		b.LayoutOrder, b.TextSize = i, 13
+		b.Activated:Connect(e.open)
+	end
+	shade.Activated:Connect(closePopups)
+end)
+local minimized = false
+minimize.Activated:Connect(function()
+	closePopups()
+	minimized = not minimized
+	for _, o in {body, search, navList, avatar, who} do o.Visible = not minimized end
+	local grip = main:FindFirstChild("Grip")
+	if grip and minimized then grip.Visible = false end
+	main.Size = px(640, minimized and 56 or 380)
+end)
+
+local function scroller(parent, pos, size)
+	local p = make("ScrollingFrame", {Position = pos, Size = size, BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3,
+		AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new()}, parent)
+	make("UIListLayout", {Padding = UDim.new(0, 7), SortOrder = Enum.SortOrder.LayoutOrder}, p)
+	make("UIPadding", {PaddingLeft = UDim.new(0, 1), PaddingTop = UDim.new(0, 1), PaddingBottom = UDim.new(0, 2)}, p)
+	return p
+end
+local pages = {}
+local function page(window, name)
+	local list = pages[window] or {}
+	pages[window] = list
+	local p = make("ScrollingFrame", {Position = px(0, 36), Size = UDim2.new(1, 0, 1, -36), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3,
+		AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new()}, screens[window])
+	make("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, Wraps = true, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder}, p)
+	make("UIPadding", {PaddingLeft = UDim.new(0, 1), PaddingTop = UDim.new(0, 1), PaddingBottom = UDim.new(0, 4)}, p)
+	if name ~= "Info" then p:SetAttribute("TwoColumns", true) end
+	local head = button(p, "", nil, UDim2.new(1, -8, 0, 30), accent)
+	head.LayoutOrder = -1
+	make("UIGradient", {Transparency = NumberSequence.new(0.3, 0.85)}, head)
+	round(make("Frame", {Position = px(8, 8), Size = px(3, 14), BorderSizePixel = 0, BackgroundColor3 = WHITE, ZIndex = 3}, head))
+	label(head, name, px(18, 0), UDim2.new(1, -46, 1, 0), 14, WHITE, Enum.Font.BuilderSansBold)
+	local chev = label(head, "^", UDim2.new(1, -24, 0, 2), px(16, 28), 16, WHITE, Enum.Font.BuilderSansBold)
+	themed(function() head.BackgroundColor3 = accent end)
+	local folded = false
+	head.Activated:Connect(function()
+		folded = not folded
+		chev.Text = folded and "v" or "^"
+		for _, o in p:GetChildren() do if o:IsA("GuiObject") and o ~= head then o.Visible = not folded end end
+	end)
+	local t = button(screens[window], name, nil, px(100, 28), CARD)
+	t.TextSize = 13
+	table.insert(list, {p, t})
+	for i, e in list do
+		local w = math.min(130, (452 - (#list - 1) * 4) / #list)
+		e[2].Size, e[2].Position = px(w, 28), px((i - 1) * (w + 4), 0)
+	end
+	p.Visible = #list == 1
+	local function paint()
+		for _, e in list do
+			local on = e[1].Visible
+			e[2].BackgroundColor3 = accent
+			e[2].BackgroundTransparency = on and 0.3 or 1
+			e[2].TextColor3 = on and WHITE or GREY
+		end
+	end
+	themed(paint)
+	local function open()
+		for _, e in list do e[1].Visible = e[2] == t end
+		paint()
+	end
+	t.Activated:Connect(open)
+	table.insert(allPages, {window = window, name = name, open = function() show(window) open() end})
+	return p
+end
+
+---------------------------------------------------------------- widgets
+local drag
+local function cellSize(p, h)
+	return p:GetAttribute("TwoColumns") and UDim2.new(0.5, -7, 0, h) or UDim2.new(1, -8, 0, h)
+end
+local function card(p, h)
+	local f = round(make("Frame", {Size = cellSize(p, h), BackgroundColor3 = CARD, BackgroundTransparency = 0.25}, p), 10)
+	stroke(f, WHITE, 1, 0.92)
+	f.LayoutOrder = #p:GetChildren()
+	return f
+end
+local function section(p, text)
+	local l = label(p, "   " .. text, UDim2.new(), UDim2.new(1, -8, 0, 26), 13, WHITE, Enum.Font.BuilderSansBold)
+	l.BackgroundColor3, l.BackgroundTransparency, l.LayoutOrder = accent, 0, #p:GetChildren()
+	make("UIGradient", {Transparency = NumberSequence.new(0.45, 0.9)}, l)
+	round(l, 8)
+	table.insert(accented, function() l.BackgroundColor3 = accent end)
+end
+local function action(p, text, callback)
+	local b = button(p, text, nil, cellSize(p, 38), CARD)
+	b.TextSize = 14
+	stroke(b, WHITE, 1, 0.9)
+	b.LayoutOrder = #p:GetChildren()
+	b.Activated:Connect(callback)
+	return b
+end
+local function switch(parent, callback)
+	local state = false
+	local pill = round(make("TextButton", {Text = "", AutoButtonColor = false, AnchorPoint = V2(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = px(48, 25), BackgroundColor3 = ROW, ZIndex = 2}, parent))
+	local dot = round(make("Frame", {Position = px(3, 3), Size = px(19, 19), BackgroundColor3 = WHITE, ZIndex = 3}, pill))
+	local function set(on)
+		if on == state then return end
+		state = on
+		Tween:Create(pill, TweenInfo.new(0.15), {BackgroundColor3 = on and accent or ROW}):Play()
+		Tween:Create(dot, TweenInfo.new(0.15), {Position = px(on and 26 or 3, 3)}):Play()
+		callback(on)
+	end
+	table.insert(accented, function() if state then pill.BackgroundColor3 = accent end end)
+	pill.Activated:Connect(function() set(not state) end)
+	return set
+end
+local function dragger(hit, scroll, move)
+	hit.InputBegan:Connect(function(i)
+		if pressed(i) then
+			if scroll then scroll.ScrollingEnabled = false end
+			drag = {move = move, page = scroll, input = i}
+			move(i.Position)
+		end
+	end)
+end
+local function slider(p, text, min, max, start, callback)
+	local f = card(p, 52)
+	label(f, text, px(12, 5), UDim2.new(1, -80, 0, 20), 14)
+	local value = label(f, "", UDim2.new(1, -62, 0, 5), px(50, 20), 13, GREY)
+	value.TextXAlignment = Enum.TextXAlignment.Right
+	local hit = make("TextButton", {Text = "", BackgroundTransparency = 1, Position = px(14, 25), Size = UDim2.new(1, -28, 0, 24), ZIndex = 2}, f)
+	local bar = round(make("Frame", {Position = UDim2.new(0, 0, 0.5, -3), Size = UDim2.new(1, 0, 0, 6), BackgroundColor3 = ROW, ZIndex = 2}, hit))
+	local fill = round(make("Frame", {BackgroundColor3 = accent, Size = UDim2.fromScale(0, 1), ZIndex = 2}, bar))
+	local knob = round(make("Frame", {AnchorPoint = MID, Size = px(14, 14), BackgroundColor3 = WHITE, ZIndex = 3}, bar))
+	table.insert(accented, function() fill.BackgroundColor3 = accent end)
+	local function set(a)
+		a = math.clamp(a, 0, 1)
+		local v = math.floor((min + (max - min) * a) * 100 + 0.5) / 100
+		fill.Size, knob.Position, value.Text = UDim2.fromScale(a, 1), UDim2.fromScale(a, 0.5), tostring(v)
+		return v
+	end
+	set((start - min) / (max - min))
+	dragger(hit, p, function(at) callback(set((at.X - bar.AbsolutePosition.X) / bar.AbsoluteSize.X)) end)
+end
+local function modal(name, w, h)
+	local z = 20 + #popups * 2
+	local shade = round(make("TextButton", {Text = "", AutoButtonColor = false, Size = UDim2.fromScale(1, 1), BackgroundColor3 = BLACK, BackgroundTransparency = 0.45, ZIndex = z}, main), 18)
+	local box = stroke(round(make("Frame", {AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = px(w, h), BackgroundColor3 = BG, Active = true}, shade), 14), accent, 1.5)
+	label(box, name, px(14, 8), UDim2.new(1, -56, 0, 28), 17, WHITE, Enum.Font.BuilderSansExtraBold)
+	local x = button(box, "X", UDim2.new(1, -38, 0, 8), px(30, 28), CARD)
+	table.insert(popups, shade)
+	local pop = make("UIScale", {Scale = 0.7}, box)
+	Tween:Create(pop, TweenInfo.new(0.25, Enum.EasingStyle.Back), {Scale = 1}):Play()
+	x.Activated:Connect(function()
+		local i = table.find(popups, shade)
+		if i then table.remove(popups, i) end
+		shade:Destroy()
+	end)
+	return box
+end
+local function colorWheel(name, start, callback)
+	local box = modal(name, 390, 232)
+	local h, s, v = start:ToHSV()
+	local R, STEP = 80, 8
+	local wheel = make("TextButton", {Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Position = px(16, 48), Size = px(R * 2, R * 2)}, box)
+	for gx = 0, R * 2 - STEP, STEP do
+		for gy = 0, R * 2 - STEP, STEP do
+			local dx, dy = gx + STEP / 2 - R, gy + STEP / 2 - R
+			local d = math.sqrt(dx * dx + dy * dy)
+			if d <= R then
+				make("Frame", {Position = px(gx, gy), Size = px(STEP + 1, STEP + 1), BorderSizePixel = 0, BackgroundColor3 = Color3.fromHSV((math.atan2(dy, dx) / (2 * math.pi)) % 1, math.min(1, d / (R - 4)), 1)}, wheel)
+			end
+		end
+	end
+	stroke(round(make("Frame", {AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = px(R * 2 - 4, R * 2 - 4), BackgroundTransparency = 1, ZIndex = 2}, wheel)), BG, 6)
+	local mark = stroke(round(make("Frame", {AnchorPoint = MID, Size = px(14, 14), BackgroundTransparency = 1, ZIndex = 3}, wheel)), WHITE, 2)
+	local preview = stroke(round(make("Frame", {Position = px(196, 48), Size = px(178, 40)}, box), 10), WHITE, 1, 0.7)
+	local function update(fire)
+		local c = Color3.fromHSV(h, s, v)
+		local a = h * 2 * math.pi
+		mark.Position = px(R + math.cos(a) * s * (R - 6), R + math.sin(a) * s * (R - 6))
+		preview.BackgroundColor3 = c
+		if fire then callback(c) end
+	end
+	dragger(wheel, nil, function(at)
+		local k = wheel.AbsoluteSize.X / (R * 2)
+		local dx, dy = (at.X - wheel.AbsolutePosition.X) / k - R, (at.Y - wheel.AbsolutePosition.Y) / k - R
+		h, s = (math.atan2(dy, dx) / (2 * math.pi)) % 1, math.min(1, math.sqrt(dx * dx + dy * dy) / (R - 6))
+		update(true)
+	end)
+	local holder = make("Frame", {Position = px(196, 94), Size = px(186, 56), BackgroundTransparency = 1}, box)
+	slider(holder, "Brightness", 0, 1, v, function(n) v = n update(true) end)
+	for i, c in SWATCHES do
+		local b = button(box, "", px(196 + ((i - 1) % 4) * 46, 158 + ((i - 1) // 4) * 34), px(40, 28), c)
+		stroke(b, WHITE, 1, 0.8)
+		b.Activated:Connect(function() h, s, v = c:ToHSV() update(true) end)
+	end
+	update(false)
+end
+local function colorRow(p, text, get, set)
+	local f = card(p, 40)
+	label(f, text, px(12, 0), UDim2.new(1, -80, 1, 0), 14)
+	local sw = stroke(button(f, "", UDim2.new(1, -62, 0, 7), px(52, 26), get()), WHITE, 1, 0.6)
+	sw.AutoButtonColor = false
+	sw.Activated:Connect(function() colorWheel(text, get(), function(c) sw.BackgroundColor3 = c set(c) end) end)
+end
+
+local features = {}
+local PRESETS = {}
+local function openPresets(f)
+	local box = modal(f.name .. " presets", 330, 270)
+	local list = scroller(box, px(10, 44), UDim2.new(1, -14, 1, -52))
+	local items = PRESETS[f.name]
+	if not items then
+		items = {}
+		for _, t in {{"Soft", 0.25}, {"Medium", 0.5}, {"Strong", 0.8}, {"Default"}} do
+			local v = {}
+			for _, q in f.params do
+				if q[3] == "color" then if not t[2] then v[q[2]] = q[4] end
+				elseif q[3] ~= "bool" then v[q[2]] = t[2] and q[3] + (q[4] - q[3]) * t[2] or q[5] end
+			end
+			table.insert(items, {t[1], v})
+		end
+	end
+	for _, item in items do
+		action(list, item[1], function()
+			if item.id and f.setId then f.set(false) f.setId(item.id) end
+			for k, x in item[2] do f.v[k] = x end
+			if f.on then if f.def.on then f.def.on(f.v) end else f.set(true) end
+		end)
+	end
+end
+-- params: {label, key, min, max, default} or {label, key, "color", Color3}
+local function feature(p, name, params, def)
+	local f = {on = false, v = {}, def = def, name = name}
+	f.params = params
+	for _, q in params do if q[3] == "color" or q[3] == "bool" then f.v[q[2]] = q[4] else f.v[q[2]] = q[5] end end
+	table.insert(features, f)
+	local c = card(p, #params > 0 and 66 or 44)
+	label(c, name, px(10, 4), UDim2.new(1, -72, 0, #params > 0 and 30 or 36), 14)
+	local set = switch(c, function(on)
+		f.on = on
+		if on then if def.on then def.on(f.v) end elseif def.off then def.off() end
+	end)
+	f.set = set
+	if #params > 0 then
+		for _, o in c:GetChildren() do if o:IsA("TextButton") then o.Position = UDim2.new(1, -10, 0, 19) end end
+	end
+	local function changed() if f.on and def.on then def.on(f.v) end end
+	if #params > 0 then
+		local gear = button(c, "Edit", px(48, 36), px(56, 24), ROW)
+		gear.TextSize = 13
+		button(c, "=", px(10, 36), px(34, 24), ROW).Activated:Connect(function() openPresets(f) end)
+		gear.Activated:Connect(function()
+			local box = modal(name, 330, 270)
+			local list = scroller(box, px(10, 44), UDim2.new(1, -14, 1, -52))
+			local rows = {}
+			for _, q in params do
+				if q[3] == "bool" then
+					local r = card(list, 40)
+					label(r, q[1], px(12, 0), UDim2.new(1, -80, 1, 0), 14)
+					local flip = switch(r, function(on)
+						f.v[q[2]] = on
+						if q[2] == "all" then for _, other in rows do other(on) end end
+						changed()
+					end)
+					if q[2] ~= "all" then table.insert(rows, flip) end
+					flip(f.v[q[2]])
+				elseif q[3] == "color" then
+					colorRow(list, q[1], function() return f.v[q[2]] end, function(col) f.v[q[2]] = col changed() end)
+				else
+					slider(list, q[1], q[3], q[4], f.v[q[2]], function(n) f.v[q[2]] = n changed() end)
+				end
+			end
+		end)
+	end
+	return f
+end
+
+---------------------------------------------------------------- lighting engine
+-- One place composes: game look > time preset > weather > your manual tweaks.
+local LIGHT_KEYS = {"ClockTime", "Brightness", "ExposureCompensation", "GlobalShadows", "ShadowSoftness", "Ambient", "OutdoorAmbient",
+	"ColorShift_Top", "ColorShift_Bottom", "EnvironmentDiffuseScale", "EnvironmentSpecularScale"}
+local function L(clock, bright, expo, ambient, outdoor, top, bottom)
+	return {ClockTime = clock, Brightness = bright, ExposureCompensation = expo, Ambient = ambient, OutdoorAmbient = outdoor, ColorShift_Top = top,
+		ColorShift_Bottom = bottom, EnvironmentDiffuseScale = 1, EnvironmentSpecularScale = 1, ShadowSoftness = 0.15, GlobalShadows = true}
+end
+local TIMES = {
+	Morning = {light = L(6.6, 2.2, 0.1, rgb(90,80,100), rgb(150,135,145), rgb(255,200,160), rgb(120,140,190)),
+		atm = {Density = 0.36, Offset = 0.2, Color = rgb(255,214,190), Decay = rgb(160,150,200), Glare = 0.6, Haze = 1.8},
+		cc = {TintColor = rgb(255,238,232), Brightness = 0.01, Contrast = 0.08, Saturation = 0.12},
+		bloom = {Intensity = 0.5, Size = 28, Threshold = 1.3}, rays = {Intensity = 0.12, Spread = 0.8},
+		clouds = {Cover = 0.45, Density = 0.35, Color = rgb(255,215,200)}},
+	Noon = {light = L(12.4, 2.8, 0, rgb(110,115,125), rgb(145,150,165), rgb(255,250,235), rgb(150,160,175)),
+		atm = {Density = 0.26, Offset = 0.25, Color = rgb(195,215,240), Decay = rgb(105,140,200), Glare = 0, Haze = 0.6},
+		cc = {TintColor = rgb(255,255,255), Brightness = 0, Contrast = 0.1, Saturation = 0.14},
+		bloom = {Intensity = 0.25, Size = 20, Threshold = 1.8}, rays = {Intensity = 0.04, Spread = 0.5},
+		clouds = {Cover = 0.5, Density = 0.35, Color = rgb(255,255,255)}},
+	Sunset = {light = L(17.65, 2.4, 0.05, rgb(120,70,75), rgb(160,95,85), rgb(255,130,50), rgb(130,60,120)),
+		atm = {Density = 0.34, Offset = 0.15, Color = rgb(255,140,85), Decay = rgb(190,60,85), Glare = 3, Haze = 2.4},
+		cc = {TintColor = rgb(255,215,190), Brightness = 0, Contrast = 0.14, Saturation = 0.2},
+		bloom = {Intensity = 0.65, Size = 34, Threshold = 1.15}, rays = {Intensity = 0.22, Spread = 0.9},
+		clouds = {Cover = 0.58, Density = 0.45, Color = rgb(255,135,95)}},
+	Midnight = {light = L(0, 2, 0.35, rgb(60,72,120), rgb(85,102,160), rgb(110,140,255), rgb(20,25,60)),
+		atm = {Density = 0.34, Offset = 0.1, Color = rgb(40,55,105), Decay = rgb(10,15,40), Glare = 0, Haze = 1.2},
+		cc = {TintColor = rgb(200,215,255), Brightness = 0.02, Contrast = 0.12, Saturation = -0.05},
+		bloom = {Intensity = 0.7, Size = 30, Threshold = 1}, rays = {Intensity = 0.02, Spread = 0.4},
+		clouds = {Cover = 0.4, Density = 0.3, Color = rgb(60,70,120)}},
+}
+local WEATHER = {
+	Clear = {cover = 0.3, density = 0.3},
+	Cloudy = {cover = 0.8, density = 0.6, fog = 0.34, haze = 2, color = rgb(185,192,205), sat = -0.12, light = 0.75},
+	Rain = {cover = 0.9, density = 0.75, fog = 0.42, haze = 2.4, color = rgb(130,142,162), sat = -0.3, light = 0.6, fx = "rain"},
+	Storm = {cover = 1, density = 0.9, fog = 0.48, haze = 2.8, color = rgb(75,82,100), sat = -0.4, light = 0.4, fx = "rain", flash = true},
+	Snow = {cover = 0.85, density = 0.55, fog = 0.4, haze = 2, color = rgb(215,225,240), sat = -0.2, light = 0.9, fx = "snow"},
+	Foggy = {cover = 0.7, density = 0.5, fog = 0.65, haze = 2.6, color = rgb(200,205,212), sat = -0.18, light = 0.8},
+	Sandstorm = {cover = 0.6, density = 0.5, fog = 0.56, haze = 3, color = rgb(205,160,95), sat = -0.1, light = 0.8, fx = "sand"},
+}
+do
+	local function add(name, base, over, extra)
+		local w = table.clone(WEATHER[base])
+		w.over = over
+		for k, v in extra or {} do w[k] = v end
+		WEATHER[name] = w
+	end
+	local function col(c) return ColorSequence.new(c) end
+	add("Heavy Rain", "Rain", {Rate = 1200})
+	add("Blood Rain", "Rain", {Color = col(rgb(190,0,10))}, {color = rgb(120,40,45)})
+	add("Heavy Snow", "Snow", {Rate = 700})
+	add("Blizzard", "Snow", {Rate = 900, Speed = NumberRange.new(30, 45), SpreadAngle = V2(45, 45)}, {fog = 0.6})
+	add("Thunderstorm", "Storm", {Rate = 1000})
+	add("Wind", "Sandstorm", {Rate = 30, Color = col(WHITE)}, {fog = 0.2, haze = 1, color = rgb(200,210,220)})
+	add("Dust Storm", "Sandstorm", {Color = col(rgb(140,120,100))}, {color = rgb(140,120,100)})
+	add("Ashfall", "Snow", {Color = col(rgb(70,70,70)), LightEmission = 0}, {color = rgb(90,80,80)})
+	add("Falling Leaves", "Snow", {Rate = 90, Color = col(rgb(215,110,30)), Size = NumberSequence.new(0.5), LightEmission = 0}, {fog = false, sat = 0.1})
+	add("Petals", "Snow", {Rate = 90, Color = col(rgb(255,160,195)), Size = NumberSequence.new(0.4)}, {fog = false, sat = 0.1})
+	add("Misty", "Foggy", nil, {fog = 0.45, color = rgb(215,225,235)})
+end
+local timeName, weatherName, clockOverride
+local manual = {}
+local saved, objs, want, tweens, writing = nil, {}, {}, {}, false
+local lockLighting = false
+
+local function copyProps(o, keys, fallback)
+	local t = {}
+	for k, v in fallback do t[k] = v end
+	if o then for _, k in keys do t[k] = o[k] end end
+	return t
+end
+local function snapshot()
+	if saved then return end
+	saved = {hidden = {}, light = {}}
+	for _, k in LIGHT_KEYS do saved.light[k] = Lighting[k] end
+	local function first(class) local o = Lighting:FindFirstChildOfClass(class) return o and o.Name:sub(1, 4) ~= "DLP_" and o or nil end
+	saved.atm = copyProps(first("Atmosphere"), {"Density", "Offset", "Color", "Decay", "Glare", "Haze"}, {Density = 0, Offset = 0, Color = rgb(199,199,199), Decay = rgb(106,112,125), Glare = 0, Haze = 0})
+	saved.cc = copyProps(first("ColorCorrectionEffect"), {"TintColor", "Brightness", "Contrast", "Saturation"}, {TintColor = WHITE, Brightness = 0, Contrast = 0, Saturation = 0})
+	saved.bloom = copyProps(first("BloomEffect"), {"Intensity", "Size", "Threshold"}, {Intensity = 0, Size = 24, Threshold = 2})
+	saved.rays = copyProps(first("SunRaysEffect"), {"Intensity", "Spread"}, {Intensity = 0, Spread = 1})
+end
+local function hide(o)
+	table.insert(saved.hidden, {o, o.Parent})
+	o.Parent = nil
+end
+local function hideGameEffects()
+	for _, o in Lighting:GetChildren() do
+		if o.Name:sub(1, 4) ~= "DLP_" and (o:IsA("Atmosphere") or o:IsA("ColorCorrectionEffect") or o:IsA("BloomEffect") or o:IsA("SunRaysEffect")) then hide(o) end
+	end
+end
+local function obj(key, class, parent)
+	if not objs[key] then
+		local old = parent:FindFirstChild("DLP_" .. key)
+		if old then old:Destroy() end
+		objs[key] = make(class, {Name = "DLP_" .. key}, parent)
+	end
+	return objs[key]
+end
+local function write(o, props, dur)
+	writing = true
+	if tweens[o] then tweens[o]:Cancel() tweens[o] = nil end
+	local smooth = {}
+	for k, v in props do
+		if dur > 0 and type(v) ~= "boolean" then smooth[k] = v else o[k] = v end
+	end
+	if next(smooth) then
+		tweens[o] = Tween:Create(o, TweenInfo.new(dur, Enum.EasingStyle.Sine), smooth)
+		tweens[o]:Play()
+	end
+	writing = false
+end
+local function restore()
+	if not saved then return end
+	for _, t in tweens do t:Cancel() end
+	table.clear(tweens)
+	table.clear(want)
+	writing = true
+	for k, v in saved.light do Lighting[k] = v end
+	for _, o in objs do o:Destroy() end
+	table.clear(objs)
+	for _, h in saved.hidden do h[1].Parent = h[2] end
+	writing = false
+	saved = nil
+end
+local function compose(dur)
+	dur = dur or 0
+	if not (timeName or weatherName or next(manual)) then restore() return end
+	snapshot()
+	hideGameEffects()
+	local look = {}
+	for _, k in {"light", "atm", "cc", "bloom", "rays"} do look[k] = table.clone(saved[k]) end
+	local preset = timeName and TIMES[timeName]
+	local clouds
+	if preset then
+		for k, t in look do for n, v in preset[k] do t[n] = v end end
+		clouds = table.clone(preset.clouds)
+	end
+	local w = weatherName and WEATHER[weatherName]
+	if w then
+		clouds = clouds or {Color = WHITE}
+		clouds.Cover, clouds.Density = w.cover, w.density
+		if w.fog then
+			local dim = timeName == "Midnight" and 0.3 or 1
+			local c = Color3.new(w.color.R * dim, w.color.G * dim, w.color.B * dim)
+			look.atm.Density, look.atm.Haze, look.atm.Color, look.atm.Glare = w.fog, w.haze, c, 0
+			look.atm.Decay = c:Lerp(BLACK, 0.3)
+			clouds.Color = c
+			look.light.Brightness *= w.light
+			look.cc.Saturation += w.sat
+			look.rays.Intensity = 0
+		end
+	end
+	if clockOverride then look.light.ClockTime = clockOverride end
+	for k, t in manual do for n, v in t do look[k][n] = v end end
+	want = table.clone(look.light)
+	write(Lighting, look.light, dur)
+	write(obj("Atmo", "Atmosphere", Lighting), look.atm, dur)
+	write(obj("Grade", "ColorCorrectionEffect", Lighting), look.cc, dur)
+	write(obj("Glow", "BloomEffect", Lighting), look.bloom, dur)
+	write(obj("Rays", "SunRaysEffect", Lighting), look.rays, dur)
+	if preset or w then
+		-- the game's own skybox paints over every time of day, so set it aside while a preset is on
+		local sky = Lighting:FindFirstChildOfClass("Sky")
+		if sky and sky.Name ~= "DLP_Sky" then hide(sky) end
+		local s = obj("Sky", "Sky", Lighting)
+		s.SunAngularSize = timeName == "Sunset" and 16 or 11
+		s.StarCount = 5000
+		local terrain = workspace.Terrain
+		for _, o in terrain:GetChildren() do if o:IsA("Clouds") and o.Name ~= "DLP_Clouds" then hide(o) end end
+		write(obj("Clouds", "Clouds", terrain), clouds, dur)
+	end
+end
+-- yield to the game's own day/night scripts unless "Hold my lighting" is on
+for _, k in LIGHT_KEYS do
+	Lighting:GetPropertyChangedSignal(k):Connect(function()
+		if lockLighting and not writing and saved and want[k] ~= nil and not tweens[Lighting] then
+			local now = Lighting[k]
+			local same = now == want[k] or (type(now) == "number" and math.abs(now - want[k]) < 0.01)
+			if not same then writing = true Lighting[k] = want[k] writing = false end
+		end
+	end)
+end
+
+---------------------------------------------------------------- weather particles
+local host, emitter, flash, nextFlash = nil, nil, nil, 0
+local function weatherFx(w)
+	if true then return end
+	local kind = w and w.fx
+	if host then host:Destroy() host, emitter = nil, nil end
+	if not kind then return end
+	host = make("Part", {Name = "DLP_Weather", Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, Transparency = 1,
+		Size = kind == "sand" and V3(1, 30, 90) or V3(100, 1, 100)}, workspace)
+	local smoke = "rbxasset://textures/particles/smoke_main.dds"
+	local props = {
+		rain = {Texture = "rbxasset://textures/particles/sparkles_main.dds", Rate = 500, Lifetime = NumberRange.new(0.8), Speed = NumberRange.new(70, 85),
+			Size = NumberSequence.new(0.9), Squash = NumberSequence.new(2.5), Orientation = Enum.ParticleOrientation.VelocityParallel,
+			Transparency = NumberSequence.new(0.35), Color = ColorSequence.new(rgb(180,200,235)), LightInfluence = 0.5, EmissionDirection = Enum.NormalId.Bottom},
+		snow = {Texture = smoke, Rate = 220, Lifetime = NumberRange.new(5, 7), Speed = NumberRange.new(5, 9), Size = NumberSequence.new(0.28),
+			Transparency = NumberSequence.new(0), Color = ColorSequence.new(WHITE), LightEmission = 0.6, SpreadAngle = V2(25, 25),
+			RotSpeed = NumberRange.new(-60, 60), EmissionDirection = Enum.NormalId.Bottom},
+		sand = {Texture = smoke, Rate = 110, Lifetime = NumberRange.new(1.4, 2), Speed = NumberRange.new(40, 60), Size = NumberSequence.new(3, 7),
+			Transparency = NumberSequence.new(0.6, 1), Color = ColorSequence.new(rgb(210,165,100)), SpreadAngle = V2(8, 8), EmissionDirection = Enum.NormalId.Right},
+	}
+	emitter = make("ParticleEmitter", props[kind], host)
+	for k, v in w.over or {} do emitter[k] = v end
+end
+local function setWeather(name)
+	weatherName = name
+	weatherFx(name and WEATHER[name])
+	compose(1.5)
+end
+local function setTime(name)
+	timeName, clockOverride = name, nil
+	manual.light = manual.light and (manual.light.ClockTime == nil and manual.light or nil)
+	compose(1.5)
+end
+
+---------------------------------------------------------------- Shader pages
+local function effectFeature(p, name, key, params, build)
+	return feature(p, name, params, {
+		on = function(v) manual[key] = build(v) compose() end,
+		off = function() manual[key] = nil compose() end})
+end
+do
+	local p = page("Shader", "Effects")
+	effectFeature(p, "Color Grading", "cc", {{"Tint", "t", "color", WHITE}, {"Saturation", "s", -1, 1, 0.25}, {"Contrast", "c", -0.5, 0.5, 0.15}, {"Brightness", "b", -0.3, 0.3, 0}},
+		function(v) return {TintColor = v.t, Saturation = v.s, Contrast = v.c, Brightness = v.b} end)
+	effectFeature(p, "Bloom", "bloom", {{"Strength", "i", 0, 2, 0.4}, {"Size", "s", 4, 56, 24}, {"Threshold", "t", 0.5, 3, 1.4}},
+		function(v) return {Intensity = v.i, Size = v.s, Threshold = v.t} end)
+	effectFeature(p, "Sun Rays", "rays", {{"Strength", "i", 0, 0.5, 0.12}, {"Spread", "s", 0, 1, 0.8}},
+		function(v) return {Intensity = v.i, Spread = v.s} end)
+	local dof
+	local function aiming() return UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) end
+	feature(p, "Depth of Field", {{"Blur", "b", 0, 1, 0.25}, {"Focus distance", "d", 0, 150, 30}, {"Focus range", "r", 0, 100, 40}, {"Only while aiming (1 = yes)", "a", 0, 1, 0}}, {
+		on = function(v)
+			dof = dof or make("DepthOfFieldEffect", {Name = "DLP_DoF"}, Lighting)
+			dof.FarIntensity, dof.FocusDistance, dof.InFocusRadius, dof.NearIntensity = v.b, v.d, v.r, 0
+		end,
+		off = function() if dof then dof:Destroy() dof = nil end end,
+		step = function(v) if dof then dof.Enabled = not main.Visible and (v.a < 0.5 or aiming()) end end})
+	effectFeature(p, "Fog", "atm", {{"Fog color", "c", "color", rgb(190,195,205)}, {"Density", "d", 0, 0.8, 0.5}, {"Haze", "h", 0, 10, 3}},
+		function(v) return {Color = v.c, Decay = v.c:Lerp(BLACK, 0.3), Density = v.d, Haze = v.h, Offset = 0, Glare = 0} end).lighting = true
+end
+local function cam() return workspace.CurrentCamera end
+local function humanoid() return player.Character and player.Character:FindFirstChildOfClass("Humanoid") end
+local function root() return player.Character and player.Character:FindFirstChild("HumanoidRootPart") end
+do
+	local p = page("Shader", "Camera")
+	local vignette = make("Frame", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false}, overlay)
+	local edges = {}
+	for i, r in {0, 90, 180, 270} do
+		local e = make("Frame", {BorderSizePixel = 0, BackgroundColor3 = BLACK}, vignette)
+		e.AnchorPoint = ({V2(0,0), V2(0,0), V2(1,0), V2(0,1)})[i]
+		e.Position = ({UDim2.new(), UDim2.new(), UDim2.fromScale(1,0), UDim2.fromScale(0,1)})[i]
+		edges[i] = {e, make("UIGradient", {Rotation = r}, e)}
+	end
+	feature(p, "Vignette", {{"Color", "c", "color", BLACK}, {"Darkness", "d", 0, 1, 0.7}, {"Size", "s", 0.05, 0.5, 0.25}}, {
+		on = function(v)
+			for i, e in edges do
+				e[1].BackgroundColor3 = v.c
+				e[1].Size = i % 2 == 1 and UDim2.fromScale(v.s, 1) or UDim2.fromScale(1, v.s)
+				e[2].Transparency = NumberSequence.new(1 - v.d, 1)
+			end
+			vignette.Visible = true
+		end,
+		off = function() vignette.Visible = false end})
+	local barA = make("Frame", {BackgroundColor3 = BLACK, BorderSizePixel = 0, Visible = false}, overlay)
+	local barB = make("Frame", {BackgroundColor3 = BLACK, BorderSizePixel = 0, Visible = false, AnchorPoint = V2(0, 1), Position = UDim2.fromScale(0, 1)}, overlay)
+	feature(p, "Cinema Bars", {{"Height", "h", 0.03, 0.25, 0.11}}, {
+		on = function(v) for _, b in {barA, barB} do b.Size, b.Visible = UDim2.fromScale(1, v.h), true end end,
+		off = function() barA.Visible, barB.Visible = false, false end})
+	local mblur, last
+	feature(p, "Motion Blur", {{"Strength", "s", 0.2, 3, 1}}, {
+		on = function() mblur = mblur or make("BlurEffect", {Name = "DLP_Motion", Size = 0}, Lighting) end,
+		off = function() if mblur then mblur:Destroy() mblur = nil end end,
+		step = function(v)
+			local look = cam().CFrame.LookVector
+			if last and mblur then mblur.Size = math.clamp((look - last).Magnitude * 250 * v.s, 0, 30) end
+			last = look
+		end})
+	feature(p, "Camera Shake", {{"Power", "p", 0.05, 1, 0.2}, {"Speed", "s", 1, 30, 12}}, {
+		step = function(v)
+			local h, t = humanoid(), os.clock() * v.s
+			if h then h.CameraOffset = V3(math.noise(t, 1), math.noise(1, t), 0) * v.p * 2 end
+		end,
+		off = function() local h = humanoid() if h then h.CameraOffset = Vector3.zero end end})
+end
+do
+	local p = page("Shader", "Sky VFX")
+	local aurora, ribbons
+	feature(p, "Aurora Borealis", {{"Color", "color", "color", rgb(80,255,170)}, {"Second color", "c2", "color", rgb(190,110,255)}, {"Speed", "s", 0, 4, 1}, {"Height", "h", 80, 400, 200}, {"Curtain size", "z", 20, 150, 70}, {"Waves", "w", 0, 80, 35}, {"Visibility", "o", 0.1, 1, 0.55}}, {
+		on = function()
+			if not aurora then
+				aurora, ribbons = make("Folder", {Name = "DLP_Aurora"}, workspace), {}
+				for c = 1, 3 do
+					for i = 1, 45 do
+						table.insert(ribbons, {make("Part", {Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Material = Enum.Material.Neon}, aurora), c, i})
+					end
+				end
+			end
+		end,
+		off = function() if aurora then aurora:Destroy() aurora = nil end end,
+		step = function(v)
+			if not aurora then return end
+			local origin, t = cam().CFrame.Position, os.clock() * v.s
+			for _, r in ribbons do
+				local part, c, i = r[1], r[2], r[3]
+				local x = (i - 23) * 16
+				local function z(at) return -350 + c * 130 + math.sin(at / 110 + t * 0.6 + c * 2) * v.w end
+				local tall = v.z * (0.7 + math.noise(i * 0.18, t * 0.35, c) * 0.8)
+				local a = V3(origin.X + x, v.h + c * 18, origin.Z + z(x))
+				local b = V3(origin.X + x + 16, v.h + c * 18, origin.Z + z(x + 16))
+				part.Size = V3(0.5, tall, (b - a).Magnitude)
+				part.CFrame = CFrame.lookAt((a + b) / 2, b) + V3(0, tall / 2, 0)
+				part.Color = v.color:Lerp(v.c2, (c - 1) * 0.4)
+				part.Transparency = 1 - v.o * math.clamp(0.55 + math.noise(i * 0.25, t * 0.5, c * 3), 0.1, 1) * math.clamp((23 - math.abs(i - 23)) / 8, 0, 1)
+			end
+		end})
+	local fly, em
+	feature(p, "Fireflies", {{"Color", "c", "color", rgb(255,190,80)}, {"Amount", "r", 5, 150, 35}, {"Size", "z", 0.05, 0.8, 0.2}}, {
+		on = function(v)
+			if not fly then
+				fly = make("Part", {Name = "DLP_Fireflies", Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, Transparency = 1, Size = V3(70, 12, 70)}, workspace)
+				em = make("ParticleEmitter", {Lifetime = NumberRange.new(3, 5), Speed = NumberRange.new(1, 2), SpreadAngle = V2(180, 180), LightEmission = 1, LightInfluence = 0}, fly)
+			end
+			em.Rate, em.Size, em.Color = v.r, NumberSequence.new(v.z), ColorSequence.new(v.c)
+		end,
+		off = function() if fly then fly:Destroy() fly = nil end end,
+		step = function() local r = root() if fly and r then fly.Position = r.Position end end})
+end
+
+---------------------------------------------------------------- World pages
+do
+	local p = page("World", "Time")
+	local function presetMenu(kind, names, pick, get)
+		local c = card(p, 54)
+		label(c, kind, px(12, 6), UDim2.new(1, -110, 0, 22), 17, WHITE, Enum.Font.BuilderSansBold)
+		local sub = label(c, "Using the game's", px(12, 29), UDim2.new(1, -110, 0, 16), 12, GREY)
+		local open = button(c, "Open", UDim2.new(1, -86, 0, 11), px(76, 32), accent)
+		themed(function() open.BackgroundColor3 = accent end)
+		if kind == "Weather" then
+			sub.Size = UDim2.new(1, -150, 0, 16)
+			button(c, "=", UDim2.new(1, -126, 0, 11), px(32, 32), ROW).Activated:Connect(function()
+				for _, f in features do if f.name == "Rain Sound" then openPresets(f) end end
+			end)
+		end
+		open.Activated:Connect(function()
+			local box = modal(kind, 380, 270)
+			local list = make("ScrollingFrame", {Position = px(12, 44), Size = UDim2.new(1, -20, 1, -52), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new()}, box)
+			make("UIGridLayout", {CellSize = px(170, 52), CellPadding = px(8, 8), SortOrder = Enum.SortOrder.LayoutOrder}, list)
+			local buttons = {}
+			local function paint() for n, b in buttons do b.TextTransparency = 0 b:FindFirstChildOfClass("UIStroke").Transparency = get() == n and 0 or 0.85 end end
+			for i, d in names do
+				local b = stroke(button(list, d[1], nil, px(170, 52), WHITE), WHITE, 2)
+				b.LayoutOrder, b.TextSize, b.TextStrokeTransparency = i, 17, 0.4
+				make("UIGradient", {Color = ColorSequence.new(d[2], d[3]), Rotation = 30}, b)
+				buttons[d[1]] = b
+				b.Activated:Connect(function() pick(d[1]) sub.Text = d[1] .. " is on" paint() end)
+			end
+			local off = button(list, "Game default", nil, px(170, 52), CARD)
+			stroke(off, WHITE, 2, 0.85)
+			off.LayoutOrder = 100
+			off.Activated:Connect(function() pick(nil) sub.Text = "Using the game's" paint() end)
+			paint()
+		end)
+		return sub
+	end
+	local timeSub = presetMenu("Time Presets", {{"Morning", rgb(255,190,170), rgb(110,140,210)}, {"Noon", rgb(90,180,255), rgb(40,110,220)},
+		{"Sunset", rgb(255,160,60), rgb(160,40,110)}, {"Midnight", rgb(50,60,140), rgb(8,8,30)}}, setTime, function() return timeName end)
+	local weatherSub = presetMenu("Weather", {{"Clear", rgb(120,200,255), rgb(70,140,230)}, {"Cloudy", rgb(170,180,200), rgb(100,110,135)},
+		{"Rain", rgb(90,120,170), rgb(40,55,90)}, {"Storm", rgb(80,75,120), rgb(20,20,40)}, {"Snow", rgb(190,215,245), rgb(115,145,195)},
+		{"Foggy", rgb(165,170,180), rgb(105,110,122)}, {"Sandstorm", rgb(225,175,95), rgb(140,90,40)},
+			{"Heavy Rain", rgb(70,100,150), rgb(25,35,60)}, {"Blood Rain", rgb(160,20,30), rgb(50,0,5)}, {"Heavy Snow", rgb(180,205,240), rgb(100,125,180)}, {"Blizzard", rgb(160,190,220), rgb(70,90,130)},
+			{"Thunderstorm", rgb(90,70,130), rgb(15,10,30)}, {"Wind", rgb(150,190,200), rgb(80,120,130)}, {"Dust Storm", rgb(160,135,110), rgb(90,70,55)}, {"Ashfall", rgb(110,100,100), rgb(40,35,35)},
+			{"Falling Leaves", rgb(220,130,40), rgb(120,60,20)}, {"Petals", rgb(255,170,200), rgb(180,90,130)}, {"Misty", rgb(190,200,210), rgb(120,135,150)}}, setWeather, function() return weatherName end)
+	section(p, "Fine tune")
+	slider(p, "Time of day", 0, 24, Lighting.ClockTime, function(n)
+		clockOverride = n
+		if saved then compose() else Lighting.ClockTime = n end
+	end)
+	feature(p, "Day Cycle", {{"Hours per second", "s", 0.05, 4, 0.4}}, {
+		step = function(v, dt)
+			clockOverride = (Lighting.ClockTime + v.s * dt) % 24
+			want.ClockTime = clockOverride
+			writing = true Lighting.ClockTime = clockOverride writing = false
+		end})
+	feature(p, "Hold my lighting", {}, {on = function() lockLighting = true compose() end, off = function() lockLighting = false end})
+	action(p, "Reset to game lighting", function()
+		for _, f in features do if f.lighting then f.set(false) end end
+		timeName, clockOverride = nil, nil
+		table.clear(manual)
+		setWeather(nil)
+		timeSub.Text, weatherSub.Text = "Using the game's", "Using the game's"
+	end)
+end
+do
+	local p = page("World", "Lighting")
+	section(p, "Base lighting")
+	feature(p, "Custom Lighting", {
+		{"Ambient", "am", "color", rgb(90,90,110)}, {"Outdoor ambient", "oa", "color", rgb(130,135,155)}, {"Color shift top", "top", "color", BLACK}, {"Color shift bottom", "bot", "color", BLACK},
+		{"Brightness", "b", 0, 6, 2}, {"Exposure", "e", -2, 2, 0}, {"Global shadows (1 = on)", "g", 0, 1, 1}, {"Shadow softness", "s", 0, 1, 0.2},
+		{"Env diffuse", "ed", 0, 1, 1}, {"Env specular", "es", 0, 1, 1}}, {
+		on = function(v)
+			manual.light = {Ambient = v.am, OutdoorAmbient = v.oa, ColorShift_Top = v.top, ColorShift_Bottom = v.bot, Brightness = v.b, ExposureCompensation = v.e,
+				GlobalShadows = v.g >= 0.5, ShadowSoftness = v.s, EnvironmentDiffuseScale = v.ed, EnvironmentSpecularScale = v.es}
+			compose()
+		end,
+		off = function() manual.light = nil compose() end}).lighting = true
+	section(p, "Sky and distance fog")
+	effectFeature(p, "Atmosphere", "atm", {{"Color", "c", "color", rgb(195,205,225)}, {"Decay color", "dc", "color", rgb(105,115,140)}, {"Density", "d", 0, 0.8, 0.35},
+		{"Offset", "o", 0, 1, 0.2}, {"Haze", "h", 0, 10, 2}, {"Glare", "g", 0, 10, 0}},
+		function(v) return {Color = v.c, Decay = v.dc, Density = v.d, Offset = v.o, Haze = v.h, Glare = v.g} end).lighting = true
+end
+for _, f in features do if table.find({"Color Grading", "Bloom", "Sun Rays"}, f.name) then f.lighting = true end end
+
+---------------------------------------------------------------- orbs (black hole, white hole, earth)
+local function newOrb(kind, parent)
+	local function new(shape, size, color, material, clear)
+		return make("Part", {Shape = shape, Size = size, Color = color, Material = material, Transparency = clear or 0, Anchored = true,
+			CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false}, parent)
+	end
+	local function ball(size, color, material, clear) return new(Enum.PartType.Ball, V3(size, size, size), color, material, clear) end
+	local hole = kind ~= "earth"
+	local tint = kind == "black" and RED_HOLE or BLUE_HOLE
+	local color = kind == "black" and rgb(255,25,35) or kind == "white" and rgb(90,170,255) or rgb(110,190,255)
+	local core = ball(1.25, kind == "black" and BLACK or kind == "white" and WHITE or rgb(30,90,200), kind == "white" and Enum.Material.Neon or Enum.Material.SmoothPlastic)
+	local extra, orbit, discs = {}, {}, {}
+	local rnd = Random.new(7)
+	if not hole then
+		for i = 1, 16 do
+			local land = i <= 11
+			local p = ball(land and rnd:NextNumber(0.4, 0.65) or 0.35, land and rgb(60,150,70) or WHITE, Enum.Material.SmoothPlastic)
+			table.insert(extra, {p, rnd:NextUnitVector() * (0.625 - p.Size.X * 0.4)})
+		end
+	else
+		ball(1.55, color, Enum.Material.ForceField)
+		table.insert(extra, {parent:GetChildren()[#parent:GetChildren()], Vector3.zero})
+		-- flat discs at different tilts give real perspective
+		for i, d in {{2.6, "17223810605", CFrame.Angles(0.35, 0, 0.15), 2.2}, {3.4, "129970553305560", CFrame.Angles(-0.2, 0, -0.45), -1.4}, {2, "98972505760150", CFrame.Angles(1.25, 0, 0.3), 3}} do
+			local plate = new(Enum.PartType.Block, V3(d[1], 0.05, d[1]), color, Enum.Material.SmoothPlastic, 1)
+			for _, face in {Enum.NormalId.Top, Enum.NormalId.Bottom} do
+				local sg = make("SurfaceGui", {Face = face, LightInfluence = 0, SizingMode = Enum.SurfaceGuiSizingMode.FixedSize, CanvasSize = V2(256, 256)}, plate)
+				make("ImageLabel", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Image = "rbxassetid://" .. d[2], ImageColor3 = tint[i]}, sg)
+			end
+			table.insert(discs, {plate, d[3], d[4]})
+		end
+		for ring = 1, 3 do
+			local tilt = CFrame.Angles(({0.35, -0.55, 1.1})[ring], ring * 2, ({0.2, -0.3, 0.5})[ring])
+			for i = 1, 16 do
+				local p = ball(rnd:NextNumber(0.07, 0.2), tint[ring], Enum.Material.Neon)
+				table.insert(orbit, {p, tilt, i / 16 * math.pi * 2, 0.95 + ring * 0.3 + rnd:NextNumber(-0.15, 0.15), 3.4 - ring * 0.7})
+			end
+		end
+		for i = 1, 4 do
+			local at = make("Attachment", {Position = rnd:NextUnitVector() * 0.9}, core)
+			make("ParticleEmitter", {Rate = 9, Lifetime = NumberRange.new(0.5, 1.1), Speed = NumberRange.new(0.4, 1.4), Acceleration = -at.Position * 3,
+				Size = NumberSequence.new(0.3, 0), Color = ColorSequence.new(tint[1 + i % 3]), LightEmission = 1, LightInfluence = 0, SpreadAngle = V2(180, 180)}, at)
+		end
+	end
+	make("PointLight", {Color = color, Range = 8, Brightness = 1.5}, core)
+	return function(cf)
+		local t = os.clock()
+		core.CFrame = cf
+		local spin = cf * CFrame.Angles(0, t * 0.8, 0)
+		for _, e in extra do e[1].CFrame = spin * CFrame.new(e[2]) end
+		for _, d in discs do d[1].CFrame = CFrame.new(cf.Position) * d[2] * CFrame.Angles(0, t * d[3], 0) end
+		for _, o in orbit do
+			local an = o[3] + t * o[5]
+			o[1].CFrame = CFrame.new(cf.Position) * o[2] * CFrame.new(math.cos(an) * o[4], math.sin(an * 3) * 0.1, math.sin(an) * o[4])
+		end
+	end
+end
+
+---------------------------------------------------------------- Player pages
+do
+	local p = page("Player", "Camera")
+	local oldFov
+	feature(p, "Custom FOV", {{"Field of view", "f", 30, 120, 95}}, {
+		on = function(v) oldFov = oldFov or cam().FieldOfView cam().FieldOfView = v.f end,
+		off = function() cam().FieldOfView = oldFov or 70 oldFov = nil end})
+	feature(p, "Name Tags", {{"See names within", "d", 0, 200, 100}}, {
+		on = function(v) local h = humanoid() if h then h.NameDisplayDistance = v.d end end,
+		off = function() local h = humanoid() if h then h.NameDisplayDistance = 100 end end})
+end
+do
+	local p = page("Player", "Player VFX")
+	local function playerFx(name, params, build, update, tick)
+		local made, at
+		local function clear() if made then for _, o in made do if typeof(o) == "Instance" then o:Destroy() end end made, at = nil, nil end end
+		local function apply(v)
+			local r = root()
+			if not r or not player.Character:FindFirstChild("Head") then return end
+			if at ~= r then clear() made, at = build(r), r update(made, v) end
+		end
+		feature(p, name, params, {
+			on = function(v) apply(v) if made then update(made, v) end end,
+			off = clear,
+			step = function(v) apply(v) if made and tick then tick(made, v) end end})
+	end
+
+	-- Owari: Incognito eyes, Daemon of Cards cape, Shadow aura and three orbs
+		local RED = rgb(255,25,35)
+		local assets = game:GetService("ReplicatedStorage"):WaitForChild("DLPVfx", 10)
+		local function ringPart(size, image, color)
+			local part = make("Part", {Name = "DLP_OwariRing", Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Transparency = 1, Size = V3(size, 0.05, size)}, workspace)
+			local sg = make("SurfaceGui", {Face = Enum.NormalId.Top, LightInfluence = 0, SizingMode = Enum.SurfaceGuiSizingMode.FixedSize, CanvasSize = V2(512, 512)}, part)
+			make("ImageLabel", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Image = "rbxassetid://" .. image, ImageColor3 = color}, sg)
+			return part
+		end
+		playerFx("Owari VFX", {{"Eye size", "z", 0.3, 2, 1}, {"Aura amount", "r", 0, 2, 1},
+			{"All VFX", "all", "bool", true}, {"Eyes", "eyesOn", "bool", true}, {"Cape", "capeOn", "bool", true}, {"Shadow aura", "auraOn", "bool", true}, {"Orbs", "orbsOn", "bool", true},
+			{"Floor rings", "ringsOn", "bool", true}, {"Red outline", "outlineOn", "bool", true}, {"Red light", "lightOn", "bool", true}}, function(r)
+			local character = player.Character
+			local head = character.Head
+			local made = {eyes = {}, aura = {}, beams = {}}
+			if assets then
+				for _, x in {-0.2, 0.2} do
+					local eye = assets.Eye:Clone()
+					eye.Position = V3(x, 0.15, -head.Size.Z / 2 - 0.05)
+					for _, e in eye:GetChildren() do
+						if e:IsA("ParticleEmitter") then
+							e.Color = ColorSequence.new(RED)
+							table.insert(made.eyes, {e, e.Size})
+						end
+					end
+					eye.Parent = head
+					table.insert(made, eye)
+				end
+				local torso = character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")
+				local cape = assets.Cape:Clone()
+				for _, c in cape:GetChildren() do
+					if c:IsA("Beam") then table.insert(made.beams, c) end
+					c.Parent = torso
+					table.insert(made, c)
+				end
+				cape:Destroy()
+				local R15 = {["Left Arm"] = "LeftUpperArm", ["Right Arm"] = "RightUpperArm", ["Left Leg"] = "LeftLowerLeg", ["Right Leg"] = "RightLowerLeg", Torso = "UpperTorso"}
+				for _, t in assets.Shadow:GetChildren() do
+					local name = t:GetAttribute("Part")
+					local host = character:FindFirstChild(name) or character:FindFirstChild(R15[name] or name) or r
+					local e = t:Clone()
+					local at = t:GetAttribute("At")
+					if at then host = make("Attachment", {Position = at}, host) table.insert(made, host) end
+					e.Parent = host
+					table.insert(made, e)
+					table.insert(made.aura, {e, e.Rate})
+				end
+			end
+			local folder = make("Folder", {Name = "DLP_OwariOrbs"}, workspace)
+			table.insert(made, folder)
+			made.orbs, made.folder = {newOrb("black", folder), newOrb("earth", folder), newOrb("white", folder)}, folder
+			made.light = make("PointLight", {Color = RED, Range = 12, Brightness = 2}, r)
+			table.insert(made, made.light)
+			made.outline = make("Highlight", {Adornee = character, FillColor = rgb(10,0,0), FillTransparency = 0.7, OutlineColor = RED, DepthMode = Enum.HighlightDepthMode.Occluded}, character)
+			table.insert(made, made.outline)
+			made.ringA, made.ringB = ringPart(9, "17223810605", RED), ringPart(7, "129970553305560", rgb(150,0,10))
+			table.insert(made, made.ringA) table.insert(made, made.ringB)
+			return made
+		end, function(m, v)
+			for _, e in m.eyes do
+				local keys = {}
+				for _, k in e[2].Keypoints do table.insert(keys, NumberSequenceKeypoint.new(k.Time, k.Value * v.z, k.Envelope * v.z)) end
+				e[1].Size = NumberSequence.new(keys)
+			end
+			for _, e in m.eyes do e[1].Enabled = v.eyesOn end
+			for _, a in m.aura do a[1].Rate = math.min(a[2], 60) * v.r a[1].Enabled = v.auraOn end
+			for _, b in m.beams do b.Enabled = v.capeOn end
+			m.folder.Parent = v.orbsOn and workspace or nil
+			for _, ring in {m.ringA, m.ringB} do ring.SurfaceGui.Enabled = v.ringsOn end
+			m.outline.Enabled, m.light.Enabled = v.outlineOn, v.lightOn
+		end, function(m)
+			local t, r = os.clock(), root()
+			if not r then return end
+			-- left: red black hole, middle: earth, right: blue white hole
+			for i, spot in {V3(-2.8, 2.2, 1.8), V3(0, 3.6, 1.8), V3(2.8, 2.2, 1.8)} do
+				m.orbs[i](r.CFrame * CFrame.new(spot + V3(0, math.sin(t * 2 + i) * 0.2, 0)))
+			end
+			local at = CFrame.new(r.Position - V3(0, r.Size.Y / 2 + 1.9, 0))
+			m.ringA.CFrame = at * CFrame.Angles(0, t * 1.6, 0)
+			m.ringB.CFrame = at * CFrame.new(0, 0.03, 0) * CFrame.Angles(0, -t * 2.4, 0)
+		end)
+
+		playerFx("Trail", {{"Color", "color", "color", rgb(90,170,255)}, {"Length", "l", 0.1, 3, 0.8}, {"Width", "w", 0.3, 5, 2}}, function(r)
+		local a, b = make("Attachment", {}, r), make("Attachment", {}, r)
+		return {a, b, make("Trail", {Attachment0 = a, Attachment1 = b, LightEmission = 0.8, FaceCamera = true, Transparency = NumberSequence.new(0, 1)}, r)}
+	end, function(m, v)
+		m[1].Position, m[2].Position = V3(0, v.w / 2, 0), V3(0, -v.w / 2, 0)
+		m[3].Lifetime, m[3].Color = v.l, ColorSequence.new(v.color)
+	end)
+	local function sparkle(name, color, extra)
+		playerFx(name, {{"Color", "color", "color", color}, {"Amount", "r", 2, 100, 20}, {"Size", "z", 0.05, 1.5, 0.3}, {"Speed", "s", 0, 15, 2}}, function(r)
+			return {make("ParticleEmitter", extra, r)}
+		end, function(m, v)
+			m[1].Rate, m[1].Size, m[1].Speed, m[1].Color = v.r, NumberSequence.new(v.z), NumberRange.new(v.s), ColorSequence.new(v.color)
+		end)
+	end
+	sparkle("Aura", rgb(190,110,255), {LightEmission = 1, Lifetime = NumberRange.new(0.8, 1.4), SpreadAngle = V2(180, 180)})
+	sparkle("Rising Sparks", rgb(255,180,80), {LightEmission = 1, Lifetime = NumberRange.new(1, 2), Acceleration = V3(0, 8, 0), SpreadAngle = V2(60, 60)})
+	playerFx("Glow Light", {{"Color", "color", "color", rgb(80,255,170)}, {"Brightness", "b", 0.5, 8, 2}, {"Range", "r", 4, 40, 14}}, function(r) return {make("PointLight", {}, r)} end,
+		function(m, v) m[1].Brightness, m[1].Range, m[1].Color = v.b, v.r, v.color end)
+	playerFx("Outline", {{"Color", "color", "color", rgb(255,110,180)}, {"Fill", "f", 0, 1, 0.2}}, function(r) return {make("Highlight", {Adornee = r.Parent}, r.Parent)} end,
+		function(m, v) m[1].OutlineColor, m[1].FillColor, m[1].FillTransparency = v.color, v.color, 1 - v.f end)
+end
+
+---------------------------------------------------------------- footsteps and footprints
+local SOUNDS = {
+	grass = {9126742396, 9126741427, 9126742333, 9126742215}, dirt = {9126744390, 9126744718, 9126744263, 9126744157},
+	concrete = {9126746167, 9126746098, 9126745995, 9126745877}, wood = {9126931624, 9126931515, 9126931417, 9126931322},
+	metal = {9126736470, 9126734921, 9126736274, 9126736354}, sand = {9126733118, 9126733408, 9126733225, 9126732675},
+	snow = {9126732128, 9126731099, 9126732016, 9126731951}, gravel = {9126741273, 9126740393, 9126741200, 9126741051},
+	mud = {9126734842, 9126734314, 9126734778, 9126734710}, tile = {9126730713, 9126730782, 9126731037, 9126730980},
+	glass = {9126742971, 9126742461, 9126742875, 9126742786}, carpet = {9126748130, 9126747861, 9126747720, 9126747529},
+	rubber = {9126734172, 9126733896, 9126734560, 9126734010},
+}
+local GROUPS = {
+	grass = "Grass LeafyGrass", dirt = "Ground", wood = "Wood WoodPlanks Cardboard", sand = "Sand Salt", snow = "Snow",
+	gravel = "Pebble Cobblestone RoofShingles", mud = "Mud Water", metal = "Metal CorrodedMetal DiamondPlate Foil",
+	tile = "Plastic Marble Granite Neon CeramicTiles ClayRoofTiles", glass = "Glass Ice Glacier", carpet = "Fabric Carpet Leather",
+	rubber = "SmoothPlastic ForceField Rubber",
+}
+local SURFACE = {}
+for g, list in GROUPS do for n in string.gmatch(list, "%a+") do SURFACE[n] = g end end
+local PRINTS = {Snow = rgb(140,165,200), Sand = rgb(145,112,68), Mud = rgb(40,28,18), Ground = rgb(62,45,30), Salt = rgb(165,165,170), Grass = rgb(40,75,30), LeafyGrass = rgb(40,70,28)}
+do
+	local p = page("Player", "Player Environment")
+	local stepping, printing, travelled, last, leftFoot = nil, nil, 0, nil, false
+	local prints, folder = {}, nil
+	local muted = {}
+	local function mute()
+		local r = root()
+		if not r then return end
+		for _, s in r:GetChildren() do
+			if s:IsA("Sound") and s.Name == "Running" and s.Volume > 0 then muted[s] = s.Volume s.Volume = 0 end
+		end
+	end
+	local function unmute() for s, v in muted do s.Volume = v end table.clear(muted) end
+	local function playStep(material, volume)
+		local ids = SOUNDS[SURFACE[material] or "concrete"]
+		local s = make("Sound", {SoundId = "rbxassetid://" .. string.format("%.0f", ids[math.random(#ids)]), Volume = volume,
+			PlaybackSpeed = 0.92 + math.random() * 0.16, RollOffMaxDistance = 80}, root())
+		s:Play()
+		task.delay(1.5, function() s:Destroy() end)
+	end
+	local function drawPrint(material, color, life, dir)
+		local r = root()
+		if not folder then folder = make("Folder", {Name = "DLP_Footprints"}, workspace) end
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = {player.Character, folder}
+		local side = dir:Cross(Vector3.yAxis) * (leftFoot and -0.45 or 0.45)
+		local hit = workspace:Raycast(r.Position + side, V3(0, -8, 0), params)
+		if not hit then return end
+		local at = hit.Position + hit.Normal * 0.03
+		local forward = dir - hit.Normal * dir:Dot(hit.Normal)
+		local part = make("Part", {Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Transparency = 1,
+			Size = V3(1.15, 0.04, 0.65), CFrame = CFrame.lookAt(at, at + forward, hit.Normal) * CFrame.Angles(0, -math.pi / 2, 0)}, folder)
+		local sg = make("SurfaceGui", {Face = Enum.NormalId.Top, LightInfluence = 1, SizingMode = Enum.SurfaceGuiSizingMode.FixedSize, CanvasSize = V2(65, 115)}, part)
+		local group = make("CanvasGroup", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1}, sg)
+		local rim = color:Lerp(WHITE, 0.45)
+		local function pad(x, y, w, h, corner)
+			local f = round(make("Frame", {Position = px(x, y), Size = px(w, h), BackgroundColor3 = color, BorderSizePixel = 0}, group), corner)
+			stroke(f, rim, 3, 0.35)
+		end
+		pad(7, 6, 51, 66, 25)
+		pad(13, 79, 39, 30, 14)
+		for i = 0, 3 do make("Frame", {Position = px(17, 20 + i * 12), Size = px(31, 4), BackgroundColor3 = color:Lerp(BLACK, 0.35), BorderSizePixel = 0}, group) end
+		table.insert(prints, part)
+		if #prints > 60 then table.remove(prints, 1):Destroy() end
+		task.delay(life, function()
+			Tween:Create(group, TweenInfo.new(1.5), {GroupTransparency = 1}):Play()
+			task.wait(1.6)
+			local i = table.find(prints, part)
+			if i then table.remove(prints, i) part:Destroy() end
+		end)
+	end
+	local function walk()
+		local h, r = humanoid(), root()
+		if not (h and r) then return end
+		local at = r.Position
+		local d = last and V3(at.X - last.X, 0, at.Z - last.Z) or Vector3.zero
+		last = at
+		if stepping then mute() end
+		if h.FloorMaterial == Enum.Material.Air or d.Magnitude < 0.02 or d.Magnitude > 10 then return end
+		travelled += d.Magnitude
+		if travelled < 4.2 then return end
+		travelled, leftFoot = 0, not leftFoot
+		local material = h.FloorMaterial.Name
+		if stepping then playStep(material, stepping.volume) end
+		if printing and PRINTS[material] then drawPrint(material, PRINTS[material], printing.life, d.Unit) end
+	end
+	local connected
+	local function sync()
+		if (stepping or printing) and not connected then
+			last, travelled = nil, 0
+			connected = Run.Heartbeat:Connect(walk)
+		elseif not (stepping or printing) and connected then
+			connected:Disconnect() connected = nil
+		end
+	end
+	feature(p, "Footsteps", {{"Volume", "v", 0.1, 2, 0.8}}, {
+		on = function(v) stepping = {volume = v.v} sync() end,
+		off = function() stepping = nil unmute() sync() end})
+	feature(p, "Footprints", {{"Seconds they last", "l", 3, 30, 10}}, {
+		on = function(v) printing = {life = v.l} sync() end,
+		off = function()
+			printing = nil sync()
+			for _, o in prints do o:Destroy() end
+			table.clear(prints)
+		end})
+	label(p, "Footprints show on snow, sand, mud, dirt, salt and grass.", UDim2.new(), UDim2.new(1, -8, 0, 34), 12, GREY).LayoutOrder = 50
+end
+
+---------------------------------------------------------------- Settings
+local uiVolume = 0.5
+do
+	local p = page("Settings", "Menu")
+	slider(p, "Menu sound volume", 0, 1, 0.5, function(n) uiVolume = n end)
+	slider(p, "Menu see-through", 0, 0.6, 0.03, function(n) main.BackgroundTransparency = n end)
+	action(p, "Center the menu", function() main.Position = UDim2.fromScale(0.5, 0.5) end)
+	action(p, "Turn everything off", function()
+		for _, f in features do f.set(false) end
+		timeName, clockOverride = nil, nil
+		table.clear(manual)
+		setWeather(nil)
+	end)
+	p = page("Settings", "Theme")
+	local function theme(c) accent = c for _, f in accented do f() end end
+	colorRow(p, "Custom theme color", function() return accent end, theme)
+	for _, t in {{"Violet", rgb(132,96,255)}, {"Ocean", rgb(30,130,235)}, {"Emerald", rgb(20,160,110)}, {"Rose", rgb(225,70,130)}, {"Orange", rgb(225,120,30)}, {"Owari", rgb(200,20,35)}} do
+		local b = action(p, t[1], function() theme(t[2]) end)
+		b.BackgroundColor3 = t[2]
+	end
+end
+
+---------------------------------------------------------------- Profile
+local userScale, resizable, movable, placed = 1, false, false, nil
+local buttonScale = 1
+local launcherScale = make("UIScale", {}, launcher)
+local function dock()
+	if placed then launcher.Position = placed return end
+	local half = 26 * buttonScale
+	-- left edge, clear of Roblox's own top bar buttons
+	launcher.Position = UDim2.new(0, half + 10, 0.36, 0)
+end
+local function baseScale()
+	local v = gui.AbsoluteSize
+	return math.max(0.01, math.min(1, v.X / 660, v.Y / 400))
+end
+local function fit()
+	local v = gui.AbsoluteSize
+	if v.X > 0 then scale.Scale = math.min(baseScale() * userScale, v.X / 646, v.Y / 386) end
+	launcherScale.Scale = buttonScale
+	dock()
+end
+local grip = round(make("TextButton", {Name = "Grip", Text = "◢", TextSize = 20, Font = Enum.Font.BuilderSansBold, TextColor3 = WHITE, Visible = false,
+	AnchorPoint = V2(1, 1), Position = UDim2.new(1, -2, 1, -2), Size = px(34, 34), BackgroundColor3 = accent, ZIndex = 10}, main), 10)
+themed(function() grip.BackgroundColor3 = accent end)
+do
+	local info = page("Profile", "Info")
+	local c = card(info, 82)
+	stroke(round(make("ImageLabel", {Position = px(9, 9), Size = px(64, 64), BackgroundColor3 = ROW, Image = avatarImage}, c)), WHITE, 1.5, 0.4)
+	label(c, player.DisplayName .. "\n@" .. player.Name .. "\nUser ID: " .. player.UserId, px(86, 6), UDim2.new(1, -94, 0, 70), 15)
+	local g = card(info, 118)
+	round(make("ImageLabel", {Position = px(9, 9), Size = px(100, 100), BackgroundColor3 = ROW,
+		Image = game.GameId > 0 and `rbxthumb://type=GameIcon&id={game.GameId}&w=150&h=150` or ""}, g), 10)
+	local text = label(g, "", px(122, 8), UDim2.new(1, -130, 0, 100), 14)
+	local function describe(n) text.Text = n .. "\nPlace ID: " .. game.PlaceId .. "\nGame ID: " .. game.GameId end
+	describe(game.Name)
+	if game.PlaceId > 0 then
+		task.spawn(function()
+			local ok, data = pcall(Market.GetProductInfo, Market, game.PlaceId)
+			if ok then describe(data.Name) end
+		end)
+	end
+	local credit = card(info, 62)
+	label(credit, "Credits\nDLP Shader Studio made by Jynwin25\nBuilt with help from Claude (AI)", px(12, 4), UDim2.new(1, -20, 1, -8), 13)
+	local controls = page("Profile", "UI")
+	local function toggle(text2, callback)
+		local row = card(controls, 44)
+		label(row, text2, px(12, 0), UDim2.new(1, -80, 1, 0), 16)
+		switch(row, callback)
+	end
+	toggle("Resize UI", function(on) resizable, grip.Visible = on, on end)
+	toggle("Move button", function(on) movable = on end)
+	local sizing
+	toggle("Resize Earth button", function(on)
+		if on then
+			slider(controls, "Earth button size", 0.6, 2.2, buttonScale, function(n) buttonScale = n fit() end)
+			local children = controls:GetChildren()
+			sizing = children[#children]
+		elseif sizing then sizing:Destroy() sizing = nil end
+	end)
+	action(controls, "Put button back", function() placed = nil dock() end)
+end
+
+---------------------------------------------------------------- extra functions
+;(function()
+local G = {power = 1, speed = 1, time = 1, clear = 0, color = accent, quality = 1}
+local function full(color, clear, parent)
+	return make("Frame", {Size = UDim2.fromScale(1, 1), BackgroundColor3 = color, BackgroundTransparency = clear or 1, BorderSizePixel = 0}, parent or overlay)
+end
+local function fade(a) return math.clamp(1 - a * G.power * (1 - G.clear), 0, 1) end
+local function toggle(p, name, params, on, off, step)
+	return feature(p, name, params, {on = on, off = off, step = step})
+end
+local function input(p, text, callback)
+	local f = card(p, 40)
+	label(f, text, px(12, 0), UDim2.new(0.5, -12, 1, 0), 14)
+	local t = round(make("TextBox", {PlaceholderText = "asset ID", Text = "", Position = UDim2.new(0.5, 0, 0, 6), Size = UDim2.new(0.5, -10, 0, 28),
+		BackgroundColor3 = ROW, TextColor3 = WHITE, TextSize = 14, ClearTextOnFocus = false, ZIndex = 2}, f), 8)
+	t.FocusLost:Connect(function() callback(string.match(t.Text, "%d+")) end)
+end
+local function grade(name, props)
+	local e
+	return function() e = e or make("ColorCorrectionEffect", {Name = "DLPX_" .. name}, Lighting) for k, v in props do e[k] = v end end,
+		function() if e then e:Destroy() e = nil end end
+end
+
+-- screen
+local p = page("Shader", "Screen")
+local function holder(z) return make("Frame", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, ZIndex = z or 1}, overlay) end
+local function lines(parent, clear)
+	for i = 0, 89 do make("Frame", {Position = UDim2.fromScale(0, i / 90), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = BLACK, BackgroundTransparency = clear, BorderSizePixel = 0}, parent) end
+end
+local function noise(name, count, size, clear)
+	local h, dots = holder(2), {}
+	for i = 1, count do dots[i] = make("Frame", {Size = px(size, size), BorderSizePixel = 0, BackgroundTransparency = clear}, h) end
+	toggle(p, name, {}, function() h.Visible = true end, function() h.Visible = false end, function()
+		for i = 1, math.floor(count * G.quality) do
+			dots[i].Position = UDim2.fromScale(math.random(), math.random())
+			dots[i].BackgroundColor3 = Color3.new(1, 1, 1):Lerp(BLACK, math.random())
+		end
+	end)
+end
+noise("Film Grain", 220, 2, 0.6)
+noise("TV Static", 320, 5, 0.45)
+do
+	local h = holder() lines(h, 0.7)
+	toggle(p, "Scanlines", {}, function() h.Visible = true end, function() h.Visible = false end)
+end
+for _, t in {{"Red Screen Tint", rgb(255,0,0)}, {"Blue Screen Tint", rgb(0,80,255)}, {"Green Screen Tint", rgb(0,255,80)}} do
+	local f = full(t[2])
+	toggle(p, t[1], {{"Strength", "s", 0, 0.8, 0.2}}, function(v) f.BackgroundTransparency = fade(v.s) end, function() f.BackgroundTransparency = 1 end)
+end
+do
+	local f, next_ = full(WHITE), 0
+	toggle(p, "Screen Flash", {{"Color", "c", "color", WHITE}, {"Every (seconds)", "e", 0.5, 10, 3}}, nil, function() f.BackgroundTransparency = 1 end, function(v)
+		if os.clock() > next_ then
+			next_ = os.clock() + v.e / G.speed
+			f.BackgroundColor3, f.BackgroundTransparency = v.c, fade(0.7)
+			Tween:Create(f, TweenInfo.new(0.4 * G.time), {BackgroundTransparency = 1}):Play()
+		end
+	end)
+	local black = full(BLACK)
+	action(p, "Screen Fade", function()
+		Tween:Create(black, TweenInfo.new(G.time, Enum.EasingStyle.Sine, Enum.EasingDirection.Out, 0, true), {BackgroundTransparency = 0}):Play()
+	end)
+	local z = 0
+	toggle(p, "Lightning Flash", {}, nil, function() f.BackgroundTransparency = 1 end, function()
+		if os.clock() > z then
+			z = os.clock() + math.random(2, 7) / G.speed
+			f.BackgroundColor3, f.BackgroundTransparency = rgb(220,230,255), 0.3
+			Tween:Create(f, TweenInfo.new(0.35), {BackgroundTransparency = 1}):Play()
+		end
+	end)
+end
+do
+	local h = holder()
+	for i = 1, 63 do
+		make("Frame", {Position = UDim2.fromScale(i / 64, 0), Size = UDim2.new(0, 1, 1, 0), BackgroundColor3 = BLACK, BackgroundTransparency = 0.6, BorderSizePixel = 0}, h)
+		if i < 36 then make("Frame", {Position = UDim2.fromScale(0, i / 36), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = BLACK, BackgroundTransparency = 0.6, BorderSizePixel = 0}, h) end
+	end
+	toggle(p, "Pixelation (grid look)", {}, function() h.Visible = true end, function() h.Visible = false end)
+end
+toggle(p, "Color Inversion", {}, grade("Invert", {Contrast = -2}))
+do
+	local h = holder()
+	for _, side in {{rgb(255,0,60), 0, 0}, {rgb(0,220,255), 0.85, 180}} do
+		local f = make("Frame", {Position = UDim2.fromScale(side[2], 0), Size = UDim2.fromScale(0.15, 1), BackgroundColor3 = side[1], BorderSizePixel = 0}, h)
+		make("UIGradient", {Rotation = side[3], Transparency = NumberSequence.new(0.55, 1)}, f)
+	end
+	toggle(p, "RGB Split (chromatic edges)", {}, function() h.Visible = true end, function() h.Visible = false end)
+end
+do
+	local h, bars, next_ = holder(3), {}, 0
+	for i = 1, 8 do bars[i] = make("Frame", {BorderSizePixel = 0}, h) end
+	toggle(p, "Glitch Effect", {}, function() h.Visible = true end, function() h.Visible = false end, function()
+		if os.clock() < next_ then return end
+		next_ = os.clock() + 0.12 / G.speed
+		for _, b in bars do
+			b.Visible = math.random() < 0.4
+			b.Position, b.Size = UDim2.fromScale(math.random() * 0.5, math.random()), UDim2.new(math.random(), 0, 0, math.random(2, 14))
+			b.BackgroundColor3, b.BackgroundTransparency = Color3.fromHSV(math.random(), 1, 1), 0.5
+		end
+	end)
+end
+local function look(name, props, scan, text)
+	local on, off = grade(name, props)
+	local h = holder()
+	if scan then lines(h, scan) end
+	local l = text and label(h, text, px(24, 90), px(260, 30), 20, WHITE, Enum.Font.Code)
+	toggle(p, name, {}, function() on() h.Visible = true end, function() off() h.Visible = false end, l and function() l.Text = text .. "  " .. os.date("%H:%M:%S") end)
+end
+look("Night Vision", {TintColor = rgb(90,255,110), Brightness = 0.15, Contrast = 0.3, Saturation = -1}, 0.8)
+look("Thermal Vision", {TintColor = rgb(255,120,200), Contrast = 1.2, Saturation = 1.5})
+look("CCTV Effect", {Saturation = -1, Contrast = 0.2}, 0.7, "● REC")
+look("VHS Effect", {TintColor = rgb(255,235,245), Saturation = 0.35, Contrast = -0.1}, 0.75, "PLAY ▶")
+look("Retro Effect", {TintColor = rgb(255,220,160), Saturation = -0.35, Contrast = 0.2}, 0.85)
+
+-- camera (FOV effects share one place so they don't fight)
+p = page("Shader", "Lens")
+local fovs, baseFov, turns = {}, nil, {}
+local function fovFeature(name, params, fn)
+	toggle(p, name, params, function(v) fovs[name] = function(b) return fn(b, v) end end, function() fovs[name] = nil end)
+end
+fovFeature("Camera Zoom", {{"Zoom", "z", 1, 4, 2}}, function(b, v) return b / v.z end)
+fovFeature("Fisheye (wide look)", {{"Amount", "a", 90, 120, 110}}, function(_, v) return v.a end)
+fovFeature("Camera Distortion", {{"Amount", "a", 1, 20, 6}}, function(b, v) return b + math.sin(os.clock() * 3 * G.speed) * v.a * G.power end)
+Run:BindToRenderStep("DLPX_Camera", Enum.RenderPriority.Camera.Value + 1, function()
+	local c = workspace.CurrentCamera
+	if next(fovs) then
+		baseFov = baseFov or c.FieldOfView
+		local f = baseFov
+		for _, fn in fovs do f = fn(f) end
+		c.FieldOfView = math.clamp(f, 5, 120)
+	elseif baseFov then c.FieldOfView, baseFov = baseFov, nil end
+	for _, fn in turns do fn(c) end
+end)
+local function turn(name, params, fn, off)
+	toggle(p, name, params, function(v) turns[name] = function(c) fn(c, v) end end, function() turns[name] = nil if off then off() end end)
+end
+turn("Camera Sway", {{"Degrees", "d", 0.5, 8, 2}}, function(c, v) c.CFrame *= CFrame.Angles(0, 0, math.rad(math.sin(os.clock() * G.speed) * v.d * G.power)) end)
+local smooth
+turn("Camera Smoothness", {{"Smoothness", "s", 0.1, 0.95, 0.6}}, function(c, v)
+	local goal = c.CFrame.Rotation
+	smooth = smooth and smooth:Lerp(goal, 1 - v.s) or goal
+	c.CFrame = smooth + c.CFrame.Position
+end, function() smooth = nil end)
+do
+	local bars = holder(4)
+	for _, y in {0, 0.88} do make("Frame", {Position = UDim2.fromScale(0, y), Size = UDim2.fromScale(1, 0.12), BackgroundColor3 = BLACK, BorderSizePixel = 0}, bars) end
+	toggle(p, "Cinematic Camera", {}, function() bars.Visible = true fovs.Cine = function() return 50 end end, function() bars.Visible = false fovs.Cine = nil end)
+	local blur
+	toggle(p, "Blur", {{"Size", "s", 1, 56, 8}}, function(v) blur = blur or make("BlurEffect", {Name = "DLPX_Blur"}, Lighting) blur.Size = v.s end,
+		function() if blur then blur:Destroy() blur = nil end end)
+	local streaks, rays = holder(), {}
+	for i = 1, 36 do
+		local a = i / 36 * math.pi * 2
+		rays[i] = make("Frame", {AnchorPoint = MID, Position = UDim2.fromScale(0.5 + math.cos(a) * 0.48, 0.5 + math.sin(a) * 0.48), Size = px(150, 2), Rotation = math.deg(a), BorderSizePixel = 0}, streaks)
+		make("UIGradient", {Transparency = NumberSequence.new(1, 0.6)}, rays[i])
+	end
+	toggle(p, "Radial Blur (speed lines)", {}, function() streaks.Visible = true end, function() streaks.Visible = false end,
+		function() for _, r in rays do r.BackgroundTransparency = math.random() * 0.6 end end)
+	local flare, dots = holder(), {}
+	for i, s in {120, 40, 70, 24, 90} do
+		dots[i] = round(make("Frame", {AnchorPoint = MID, Size = px(s, s), BackgroundColor3 = i % 2 == 0 and rgb(255,170,90) or rgb(255,230,190), BackgroundTransparency = 0.8}, flare))
+	end
+	toggle(p, "Lens Flare", {}, nil, function() flare.Visible = false end, function()
+		local c = workspace.CurrentCamera
+		local at, seen = c:WorldToViewportPoint(c.CFrame.Position + Lighting:GetSunDirection() * 500)
+		flare.Visible = seen
+		local mid = c.ViewportSize / 2
+		for i, d in dots do local q = V2(at.X, at.Y):Lerp(mid, (i - 1) * 0.45) d.Position = px(q.X, q.Y) end
+	end)
+end
+
+-- sound
+p = page("Shader", "Sound")
+local group = make("SoundGroup", {Name = "DLPX_Sounds"}, game:GetService("SoundService"))
+for _, t in {{"Ambient Sound"}, {"Wind Sound", "rbxasset://sounds/action_falling.ogg"}, {"Rain Sound"}, {"Thunder Sound"}, {"Horror Ambience"}, {"Background Music"}} do
+	local id, snd = t[2], nil
+	local f = toggle(p, t[1], {{"Volume", "v", 0, 2, 0.5}, {"Pitch", "p", 0.25, 2, 1}}, function(v)
+		if not id then return end
+		if not snd then
+			snd = make("Sound", {SoundId = id, Looped = true, Volume = 0, SoundGroup = group}, group)
+			snd:Play()
+		end
+		snd.PlaybackSpeed = v.p
+		Tween:Create(snd, TweenInfo.new(G.time), {Volume = v.v}):Play()
+	end, function()
+		local old = snd snd = nil
+		if old then Tween:Create(old, TweenInfo.new(G.time), {Volume = 0}):Play() task.delay(G.time, old.Destroy, old) end
+	end)
+	f.setId = function(n) id = "rbxassetid://" .. n end
+	input(p, t[1] .. " ID", function(n)
+		f.set(false)
+		id = n and "rbxassetid://" .. n or t[2]
+	end)
+end
+local function filter(name, class, props)
+	local e
+	toggle(p, name, {}, function() e = e or make(class, props, group)
+		for _, s in workspace:GetDescendants() do if s:IsA("Sound") and not s.SoundGroup then s.SoundGroup = group end end
+	end, function() if e then e:Destroy() e = nil end end)
+end
+filter("Echo", "EchoSoundEffect", {Delay = 0.3, Feedback = 0.4})
+filter("Low-Pass Filter", "EqualizerSoundEffect", {HighGain = -40, MidGain = -12, LowGain = 0})
+do
+	local ss, was = game:GetService("SoundService"), nil
+	toggle(p, "Reverb", {}, function() was = was or ss.AmbientReverb ss.AmbientReverb = Enum.ReverbType.Cave end, function() if was then ss.AmbientReverb = was was = nil end end)
+end
+
+PRESETS["Rain Sound"] = {
+	{"Heavy rain on leaves", {v = 0.8, p = 1}, id = "9112854440"},
+	{"Soft drizzle", {v = 0.3, p = 1.15}, id = "9112854440"},
+	{"Deep storm rain", {v = 1.3, p = 0.8}, id = "9112854440"},
+	{"Classic rain loop", {v = 0.7, p = 1}, id = "365362615"},
+}
+PRESETS["Horror Ambience"] = {{"Eerie rumble", {v = 0.6, p = 1}, id = "9112775175"}, {"Deeper dread", {v = 0.8, p = 0.7}, id = "9112775175"}}
+PRESETS["Fog"] = {
+	{"Light mist", {c = rgb(215,225,235), d = 0.35, h = 1.5}}, {"Thick fog", {c = rgb(180,185,195), d = 0.7, h = 3}},
+	{"Blood fog", {c = rgb(130,10,20), d = 0.55, h = 3}}, {"Night fog", {c = rgb(30,35,60), d = 0.55, h = 2}},
+}
+
+-- environment
+p = page("World", "Sky")
+do
+	local clouds, hidden = nil, {}
+	toggle(p, "Clouds", {{"Cover", "c", 0, 1, 0.6}, {"Density", "d", 0, 1, 0.5}, {"Color / brightness", "k", "color", WHITE}}, function(v)
+		if not clouds then
+			for _, o in workspace.Terrain:GetChildren() do if o:IsA("Clouds") then table.insert(hidden, o) o.Parent = nil end end
+			clouds = make("Clouds", {Name = "DLPX_Clouds"}, workspace.Terrain)
+		end
+		clouds.Cover, clouds.Density, clouds.Color = v.c, v.d, v.k
+	end, function()
+		if clouds then clouds:Destroy() clouds = nil end
+		for _, o in hidden do o.Parent = workspace.Terrain end
+		table.clear(hidden)
+	end)
+	local sky, was, lat
+	toggle(p, "Sun, Moon and Stars", {{"Sun position", "l", -90, 90, 20}, {"Sun size", "s", 0, 40, 14}, {"Moon size", "m", 0, 40, 11}, {"Stars", "n", 0, 5000, 3000}}, function(v)
+		lat = lat or Lighting.GeographicLatitude
+		sky = Lighting:FindFirstChildOfClass("Sky") or make("Sky", {Name = "DLPX_Sky"}, Lighting)
+		was = was or {sky.SunAngularSize, sky.MoonAngularSize, sky.StarCount}
+		Lighting.GeographicLatitude, sky.SunAngularSize, sky.MoonAngularSize, sky.StarCount = v.l, v.s, v.m, v.n
+	end, function()
+		if was then
+			Lighting.GeographicLatitude = lat
+			sky.SunAngularSize, sky.MoonAngularSize, sky.StarCount = unpack(was)
+			was, lat = nil, nil
+		end
+	end)
+	local custom
+	input(p, "Skybox changer", function(n)
+		if custom then custom:Destroy() custom = nil end
+		if not n then return end
+		local id = "rbxassetid://" .. n
+		custom = make("Sky", {Name = "DLPX_Skybox", SkyboxBk = id, SkyboxDn = id, SkyboxFt = id, SkyboxLf = id, SkyboxRt = id, SkyboxUp = id}, Lighting)
+	end)
+end
+
+-- presets: name, clock, tint, saturation, contrast, haze color, density
+p = page("World", "Presets")
+for _, t in {{"Realistic",14,rgb(255,250,242),0.05,0.1,rgb(190,205,225),0.3}, {"Cinematic",17,rgb(255,228,205),-0.1,0.25,rgb(150,140,150),0.32},
+	{"Horror",0,rgb(170,185,175),-0.6,0.3,rgb(30,35,35),0.55}, {"Blood Nightmare",0,rgb(255,90,90),-0.2,0.45,rgb(90,0,5),0.5}, {"Dark Fantasy",19,rgb(185,165,230),-0.15,0.3,rgb(45,30,70),0.45},
+	{"Anime",13,rgb(255,245,250),0.5,0.15,rgb(175,215,255),0.25}, {"Dreamy",17,rgb(255,215,240),0.15,-0.1,rgb(255,195,230),0.4}, {"Fantasy",10,rgb(225,255,240),0.35,0.1,rgb(160,230,215),0.35},
+	{"Retro",15,rgb(255,215,160),-0.3,0.15,rgb(200,160,120),0.3}, {"Cyberpunk",0,rgb(220,160,255),0.55,0.35,rgb(120,20,160),0.4}, {"Apocalypse",17.5,rgb(255,160,100),-0.3,0.35,rgb(140,70,30),0.55},
+	{"Winter",11,rgb(215,232,255),-0.25,0.08,rgb(220,232,245),0.4}, {"Summer",13,rgb(255,246,220),0.25,0.1,rgb(195,225,255),0.25}, {"Autumn",16.5,rgb(255,210,160),0.1,0.15,rgb(220,150,90),0.35},
+	{"Spring",9,rgb(240,255,235),0.25,0.05,rgb(200,240,220),0.3}, {"Night",22,rgb(190,205,255),-0.1,0.15,rgb(30,40,80),0.35}, {"Underwater",12,rgb(100,200,235),0,0.1,rgb(0,90,130),0.65}} do
+	action(p, t[1], function()
+		manual.cc = {TintColor = t[3], Saturation = t[4], Contrast = t[5], Brightness = 0}
+		manual.atm = {Color = t[6], Decay = t[6]:Lerp(BLACK, 0.4), Density = t[7], Haze = 2, Glare = 0}
+		manual.light = {ClockTime = t[2]}
+		manual.bloom = {Intensity = 0.5, Size = 28, Threshold = 1.3}
+		clockOverride = t[2]
+		compose(1.5)
+	end)
+end
+action(p, "Clear preset", function() manual.cc, manual.atm, manual.light, manual.bloom, clockOverride = nil, nil, nil, nil, nil compose(1.5) end)
+
+-- character
+local function parts()
+	local t = {}
+	if player.Character then for _, o in player.Character:GetDescendants() do if o:IsA("BasePart") and o.Name ~= "HumanoidRootPart" then table.insert(t, o) end end end
+	return t
+end
+local function paint(p2, name, params, prop, value)
+	local was = {}
+	local function off() for o, x in was do o[prop] = x end table.clear(was) end
+	toggle(p2, name, params, function(v) for _, o in parts() do if was[o] == nil then was[o] = o[prop] end o[prop] = value(v) end end, off)
+end
+p = page("Player", "Body")
+paint(p, "Character Color", {{"Color", "c", "color", rgb(255,40,50)}}, "Color", function(v) return v.c end)
+paint(p, "Character Reflection", {{"Amount", "a", 0, 1, 0.5}}, "Reflectance", function(v) return v.a end)
+paint(p, "No Character Shadow", {}, "CastShadow", function() return false end)
+paint(p, "Hologram", {}, "Material", function() return Enum.Material.ForceField end)
+toggle(p, "Character Transparency", {{"Amount", "a", 0, 1, 0.5}}, nil, function() for _, o in parts() do o.LocalTransparencyModifier = 0 end end,
+	function(v) for _, o in parts() do o.LocalTransparencyModifier = v.a end end)
+toggle(p, "Character Scale", {{"Scale", "s", 0.5, 2, 1.25}}, function(v) if player.Character then player.Character:ScaleTo(v.s) end end,
+	function() if player.Character then player.Character:ScaleTo(1) end end)
+toggle(p, "Animation Speed", {{"Speed", "s", 0.1, 3, 1.5}}, nil, function()
+	local h = humanoid() if h then for _, a in h:GetPlayingAnimationTracks() do a:AdjustSpeed(1) end end
+end, function(v)
+	local h = humanoid() if h then for _, a in h:GetPlayingAnimationTracks() do a:AdjustSpeed(v.s) end end
+end)
+do
+	local next_ = 0
+	toggle(p, "Character Afterimage", {{"Color", "c", "color", rgb(255,40,50)}}, nil, nil, function(v)
+		if os.clock() < next_ then return end
+		next_ = os.clock() + 0.15 / math.max(G.quality, 0.3)
+		for _, o in parts() do
+			if o.Transparency < 1 and not o:FindFirstAncestorWhichIsA("Accessory") then
+				local g = make("Part", {Name = "DLPX_Ghost", Size = o.Size, CFrame = o.CFrame, Color = v.c, Material = Enum.Material.Neon, Transparency = 0.6,
+					Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false}, workspace)
+				Tween:Create(g, TweenInfo.new(0.4 * G.time), {Transparency = 1}):Play()
+				task.delay(0.4 * G.time, g.Destroy, g)
+			end
+		end
+	end)
+end
+
+-- special
+p = page("Player", "Special")
+local function special(name, build, move)
+	local folder, host
+	local function off() if folder then folder:Destroy() folder = nil end if host then host:Destroy() host = nil end end
+	toggle(p, name, {}, nil, off, function()
+		local r = root()
+		if not r then return end
+		if not folder or (host and host.Parent ~= r) then
+			off()
+			folder = make("Folder", {Name = "DLPX_" .. name}, workspace)
+			host = make("Attachment", {}, r)
+			move = build(folder, host) or move
+		end
+		if move then move(r) end
+	end)
+end
+for _, t in {{"Black Hole Visual", "black"}, {"White Hole Visual", "white"}} do
+	local orb
+	special(t[1], function(folder) orb = newOrb(t[2], folder) end, function(r) orb(r.CFrame * CFrame.new(t[2] == "black" and -2 or 2, 5, 1)) end)
+end
+local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
+for _, t in {{"Energy Aura", rgb(80,200,255), 60, 0.4, 4}, {"Electric Aura", rgb(160,210,255), 120, 0.15, 14}, {"Fire Aura", rgb(255,110,20), 50, 1.2, 3, SMOKE},
+	{"Smoke Aura", rgb(60,60,60), 25, 2.5, 2, SMOKE}, {"Floating Particles", rgb(255,255,255), 15, 0.2, 0.5}} do
+	special(t[1], function(_, a)
+		local e = make("ParticleEmitter", {Color = ColorSequence.new(t[2]), Rate = t[3] * G.quality, Size = NumberSequence.new(t[4] * G.power, 0), Speed = NumberRange.new(t[5] * G.speed),
+			Lifetime = NumberRange.new(0.5 * G.time, 1.2 * G.time), SpreadAngle = V2(180, 180), Transparency = NumberSequence.new(G.clear, 1), LightEmission = t[1] == "Smoke Aura" and 0 or 1}, a)
+		if t[6] then e.Texture = t[6] e.Acceleration = V3(0, 6, 0) end
+	end)
+end
+special("Portal Effect", function(folder)
+	local bits = {}
+	for i = 1, 36 do bits[i] = make("Part", {Shape = Enum.PartType.Ball, Size = V3(0.45, 0.45, 0.45), Material = Enum.Material.Neon, Color = G.color, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false}, folder) end
+	return function(r)
+		for i, b in bits do
+			local a = i / 36 * math.pi * 2 + os.clock() * G.speed * 2
+			b.CFrame = r.CFrame * CFrame.new(math.cos(a) * 3, math.sin(a) * 4, 2.5)
+		end
+	end
+end)
+special("Forcefield", function(folder)
+	local s = make("Part", {Shape = Enum.PartType.Ball, Size = V3(9, 9, 9), Material = Enum.Material.ForceField, Color = G.color, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false}, folder)
+	return function(r) s.CFrame = r.CFrame end
+end)
+
+-- background for the menu
+p = page("Settings", "Background")
+local back = round(make("ImageLabel", {Size = UDim2.fromScale(1, 1), BackgroundColor3 = BLACK, BackgroundTransparency = 1, ImageTransparency = 0.25, ScaleType = Enum.ScaleType.Crop, ZIndex = 0}, main), 18)
+local space = make("Frame", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, ZIndex = 0, ClipsDescendants = true}, main)
+local decalOn, spaceOn, stars = false, false, {}
+local function refresh()
+	back.BackgroundTransparency = spaceOn and 0.05 or 1
+	side.BackgroundTransparency = (decalOn or spaceOn) and 0.45 or 0
+	for _, c in side:GetChildren() do if c:IsA("Frame") and c.Size.X.Offset == 18 then c.Visible = not (decalOn or spaceOn) end end
+	space.Visible = spaceOn
+end
+for i = 1, 70 do
+	stars[i] = round(make("Frame", {Position = UDim2.fromScale(math.random(), math.random()), Size = px(2, 2), BackgroundColor3 = WHITE, BorderSizePixel = 0}, space))
+end
+local hole = make("Frame", {AnchorPoint = MID, Position = UDim2.fromScale(0.68, 0.5), Size = px(150, 150), BackgroundTransparency = 1}, space)
+local function disc(w, h, color, clear, rot)
+	return round(make("Frame", {AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(w, h), Rotation = rot or 0, BackgroundColor3 = color, BackgroundTransparency = clear}, hole))
+end
+holeArt(hole, RED_HOLE, BLACK)
+Run.RenderStepped:Connect(function()
+	if not (main.Visible and spaceOn) then return end
+	local t = os.clock()
+		for i = 1, 70, 5 do stars[i].BackgroundTransparency = 0.5 + math.sin(t * 3 + i) * 0.5 end
+end)
+input(p, "Custom decal", function(n)
+	decalOn = n ~= nil
+	back.Image = ""
+	if n then
+		-- a decal ID and its picture's ID differ; the thumbnail works with either
+		back.Image = `rbxthumb://type=Asset&id={n}&w=420&h=420`
+	end
+	refresh()
+end)
+slider(p, "Decal see-through", 0, 0.9, 0.25, function(n) back.ImageTransparency = n end)
+local f = card(p, 44)
+label(f, "Red black hole and stars", px(12, 0), UDim2.new(1, -80, 1, 0), 15)
+local setSpace = switch(f, function(on) spaceOn = on refresh() end)
+
+-- global controls
+p = page("Settings", "Controls")
+slider(p, "Effect intensity", 0, 2, 1, function(n) G.power = n end)
+slider(p, "Effect speed", 0.25, 3, 1, function(n) G.speed = n end)
+slider(p, "Effect duration", 0.25, 4, 1, function(n) G.time = n end)
+slider(p, "Effect transparency", 0, 0.9, 0, function(n) G.clear = n end)
+slider(p, "Quality", 0.25, 1, 1, function(n) G.quality = n end)
+colorRow(p, "Effect color (portal, forcefield)", function() return G.color end, function(c) G.color = c end)
+label(p, "Changes apply to new effects when you switch them on.", UDim2.new(), UDim2.new(1, -8, 0, 20), 12, GREY).LayoutOrder = #p:GetChildren()
+local function allOff()
+	for _, x in features do x.set(false) end
+	timeName, clockOverride = nil, nil
+	table.clear(manual)
+	setWeather(nil)
+end
+toggle(p, "Performance Mode", {}, function()
+	G.quality = 0.35
+	for _, x in features do if table.find({"Film Grain", "TV Static", "Character Afterimage", "Aurora Borealis", "Owari VFX"}, x.name) then x.set(false) end end
+end, function() G.quality = 1 end)
+action(p, "Enable All", function() for _, x in features do if x.name ~= "Performance Mode" then x.set(true) end end end)
+action(p, "Reset All", function()
+	allOff()
+	accent = rgb(132,96,255)
+	for _, fn in accented do fn() end
+	setSpace(false)
+end)
+local preset
+action(p, "Save Preset (this session)", function()
+	preset = {time = timeName, weather = weatherName, list = {}}
+	for _, x in features do preset.list[x] = {x.on, table.clone(x.v)} end
+end)
+action(p, "Load Preset", function()
+	if not preset then return end
+	allOff()
+	if preset.time then setTime(preset.time) end
+	if preset.weather then setWeather(preset.weather) end
+	for x, s in preset.list do for k, v in s[2] do x.v[k] = v end x.set(s[1]) end
+end)
+action(p, "Delete Preset", function() preset = nil end)
+end)()
+
+---------------------------------------------------------------- DLP weather engine
+do
+	local SoundService = game:GetService("SoundService")
+	local SMOKE, SPARK = "rbxasset://textures/particles/smoke_main.dds", "rbxasset://textures/particles/sparkles_main.dds"
+	local WIND, RAIN, RUMBLE = "rbxasset://sounds/action_falling.ogg", "rbxassetid://9112854440", "rbxassetid://9112775175"
+	-- name, color, rate, speed, size, lifetime, spread width, side-blown, texture
+	local function V(n, c, rate, speed, size, life, width, side, tex) return {n, c, rate, speed, size, life, width, side, tex or SMOKE} end
+	local function S(n, id, vol, pitch) return {n, id, vol, pitch} end
+	local function rain(c, k) return {V("Near drops", c, 180*k, 80, 0.7, 0.8, 40, false, SPARK), V("Far rain sheets", c, 320*k, 65, 1.3, 1.2, 140, false, SPARK), V("Ground mist", c, 14*k, 2, 9, 4, 90)},
+		{S("Rainfall", RAIN, 0.6*k, 1), S("Wind", WIND, 0.15*k, 0.7), S("Distant rumble", RUMBLE, 0.2*k, 0.6)} end
+	local function snow(k, wind) return {V("Near flakes", WHITE, 60*k, 6*wind, 0.3, 6, 35, wind > 2), V("Far snowfall", WHITE, 220*k, 9*wind, 0.18, 7, 140, wind > 2), V("Snow mist", rgb(225,235,250), 9*k, 3*wind, 11, 5, 100, wind > 2)},
+		{S("Cold wind", WIND, 0.25*k, 0.8), S("Howl", WIND, 0.15*k, 1.5), S("Low drone", RUMBLE, 0.1*k, 1.2)} end
+	local function dust(c, k) return {V("Sand wall", c, 30*k, 38, 11, 3.5, 120, true), V("Gusting dust", c:Lerp(WHITE, 0.2), 70*k, 55, 3.5, 2, 70, true), V("Flying grit", c:Lerp(BLACK, 0.3), 260*k, 85, 0.16, 1.2, 40, true, SPARK)},
+		{S("Howling wind", WIND, 0.7*k, 0.65), S("Sand hiss", RAIN, 0.25*k, 1.9), S("Deep rumble", RUMBLE, 0.35*k, 0.7)} end
+	local function drift(a, b, c, sfx) return {V("Near", a, 8, 4, 0.4, 7, 35), V("Far", b, 40, 5, 0.3, 8, 130), V("Haze", c, 6, 2, 9, 5, 100)}, sfx or {S("Breeze", WIND, 0.15, 0.9), S("High gusts", WIND, 0.07, 1.6), S("Low air", RUMBLE, 0.05, 1.5)} end
+	local WX = {}
+	local function add(name, v, s) WX[name] = {v = v, s = s} end
+	local blue = rgb(175,200,240)
+	add("Rain", rain(blue, 1)) add("Heavy Rain", rain(blue, 1.6)) add("Storm", rain(rgb(150,165,200), 1.4)) add("Thunderstorm", rain(rgb(140,150,190), 1.8)) add("Blood Rain", rain(rgb(170,10,20), 1.3))
+	add("Snow", snow(1, 1)) add("Heavy Snow", snow(2, 1.3)) add("Blizzard", snow(2.2, 5))
+	add("Sandstorm", dust(rgb(215,165,95), 1.2)) add("Dust Storm", dust(rgb(150,125,100), 1))
+	add("Wind", drift(rgb(220,235,240), rgb(200,215,220), rgb(220,230,235), {S("Wind", WIND, 0.6, 0.9), S("Gusts", WIND, 0.3, 1.4), S("Low roar", WIND, 0.25, 0.5)}))
+	add("Ashfall", drift(rgb(70,65,65), rgb(120,110,110), rgb(90,80,80)))
+	add("Falling Leaves", drift(rgb(225,130,35), rgb(160,75,20), rgb(200,160,110)))
+	add("Petals", drift(rgb(255,170,200), rgb(255,215,230), rgb(255,210,225)))
+	add("Misty", drift(rgb(235,240,245), rgb(210,220,230), rgb(215,222,230))) add("Foggy", drift(rgb(200,205,215), rgb(180,185,195), rgb(175,180,190)))
+	add("Cloudy", drift(rgb(210,215,225), rgb(190,195,210), rgb(180,185,200)))
+
+	local configs, live, shown = {}, {hosts = {}, sounds = {}}, nil
+	local function config(name)
+		configs[name] = configs[name] or {vfx = {true, true, true}, sfx = {true, true, true}, ids = {}, amount = 1, speed = 1, size = 1, volume = 1, pitch = 1}
+		return configs[name]
+	end
+	local function clear()
+		for _, h in live.hosts do h.part:Destroy() end
+		for _, snd in live.sounds do snd:Destroy() end
+		live.hosts, live.sounds = {}, {}
+	end
+	local function apply()
+		local w = shown and WX[shown]
+		if not w then return end
+		local c = config(shown)
+		for i, d in w.v do
+			local h = live.hosts[i]
+			if not h then
+				local side = d[8]
+				local part = make("Part", {Name = "DLP_WeatherLayer", Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, Transparency = 1,
+					Size = side and V3(1, 30, d[7]) or V3(d[7], 1, d[7])}, workspace)
+				local soft = d[5] > 2
+				local e = make("ParticleEmitter", {Texture = d[9], Color = ColorSequence.new(d[2]), Lifetime = NumberRange.new(d[6] * 0.8, d[6] * 1.2),
+					EmissionDirection = side and Enum.NormalId.Right or Enum.NormalId.Bottom, SpreadAngle = V2(10, 10), RotSpeed = NumberRange.new(-50, 50),
+					Rotation = NumberRange.new(0, 360), LightInfluence = 0.7, Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 1),
+						NumberSequenceKeypoint.new(0.15, soft and 0.75 or 0.15), NumberSequenceKeypoint.new(0.8, soft and 0.8 or 0.2), NumberSequenceKeypoint.new(1, 1)})}, part)
+				if d[9] == SPARK and not side then e.Orientation, e.Squash, e.Rotation, e.RotSpeed = Enum.ParticleOrientation.VelocityParallel, NumberSequence.new(2.5), NumberRange.new(0), NumberRange.new(0) end
+				h = {part = part, emitter = e, side = side, height = i == 3 and 6 or 28}
+				live.hosts[i] = h
+			end
+			local e = h.emitter
+			e.Enabled = c.vfx[i]
+			e.Rate = d[3] * c.amount
+			e.Speed = NumberRange.new(d[4] * 0.8 * c.speed, d[4] * 1.2 * c.speed)
+			e.Size = NumberSequence.new(d[5] * c.size)
+		end
+		for i, d in w.s do
+			local snd = live.sounds[i]
+			local id = c.ids[i] or d[2]
+			if not snd then
+				snd = make("Sound", {Name = "DLP_WeatherSound", Looped = true, SoundId = id}, SoundService)
+				live.sounds[i] = snd
+			end
+			if snd.SoundId ~= id then snd.SoundId = id end
+			snd.Volume, snd.PlaybackSpeed = d[3] * c.volume, d[4] * c.pitch
+			if c.sfx[i] then if not snd.IsPlaying then snd:Play() end else snd:Stop() end
+		end
+	end
+
+	local function toggleRow(list, text, start, callback)
+		local r = card(list, 36)
+		label(r, text, px(12, 0), UDim2.new(1, -70, 1, 0), 14)
+		local set = switch(r, callback)
+		if start then set(true) end
+	end
+	local function numberRow(list, text, min, max, start, callback)
+		local f = card(list, 54)
+		label(f, text, px(12, 4), UDim2.new(1, -90, 0, 20), 14)
+		local box = round(make("TextBox", {Text = tostring(start), ClearTextOnFocus = false, Position = UDim2.new(1, -66, 0, 4), Size = px(58, 22), BackgroundColor3 = ROW,
+			TextColor3 = WHITE, Font = Enum.Font.BuilderSansMedium, TextSize = 13}, f), 6)
+		local hit = make("TextButton", {Text = "", BackgroundTransparency = 1, Position = px(14, 28), Size = UDim2.new(1, -28, 0, 22)}, f)
+		local bar = round(make("Frame", {Position = UDim2.new(0, 0, 0.5, -3), Size = UDim2.new(1, 0, 0, 6), BackgroundColor3 = ROW}, hit))
+		local fill = round(make("Frame", {BackgroundColor3 = accent}, bar))
+		local function set(v)
+			v = math.floor(math.clamp(v, min, max) * 100 + 0.5) / 100
+			fill.Size, box.Text = UDim2.fromScale((v - min) / (max - min), 1), tostring(v)
+			return v
+		end
+		set(start)
+		dragger(hit, list, function(at) callback(set(min + (max - min) * math.clamp((at.X - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1))) end)
+		box.FocusLost:Connect(function() callback(set(tonumber(box.Text) or min)) end)
+	end
+	local function edit(name)
+		local w, c = WX[name], config(name)
+		local box = modal(name .. " editor", 400, 300)
+		local list = scroller(box, px(10, 44), UDim2.new(1, -14, 1, -52))
+		section(list, "Visual effects")
+		for i, d in w.v do toggleRow(list, d[1], c.vfx[i], function(on) c.vfx[i] = on apply() end) end
+		for _, q in {{"VFX amount", "amount", 0, 3}, {"VFX speed", "speed", 0.1, 3}, {"VFX size", "size", 0.2, 3}} do
+			numberRow(list, q[1], q[3], q[4], c[q[2]], function(v) c[q[2]] = v apply() end)
+		end
+		section(list, "Sounds")
+		for i, d in w.s do
+			toggleRow(list, d[1], c.sfx[i], function(on) c.sfx[i] = on apply() end)
+			local input = round(make("TextBox", {PlaceholderText = d[1] .. ": paste your own sound ID", Text = c.ids[i] and c.ids[i]:match("%d+") or "", ClearTextOnFocus = false,
+				Size = UDim2.new(1, -8, 0, 30), BackgroundColor3 = CARD, TextColor3 = WHITE, Font = Enum.Font.BuilderSansMedium, TextSize = 13, LayoutOrder = #list:GetChildren()}, list), 8)
+			input.FocusLost:Connect(function()
+				local n = input.Text:match("%d+")
+				c.ids[i] = n and "rbxassetid://" .. n or nil
+				apply()
+			end)
+		end
+		numberRow(list, "SFX volume", 0, 3, c.volume, function(v) c.volume = v apply() end)
+		numberRow(list, "SFX pitch and speed", 0.25, 3, c.pitch, function(v) c.pitch = v apply() end)
+	end
+
+	local weatherSwitches = {}
+	local wp = page("World", "Weather FX")
+	section(wp, "Pick a weather, then edit its effects and sounds")
+	for _, name in {"Sandstorm", "Dust Storm", "Rain", "Heavy Rain", "Storm", "Thunderstorm", "Blood Rain", "Snow", "Heavy Snow", "Blizzard", "Wind", "Ashfall", "Falling Leaves", "Petals", "Misty", "Foggy", "Cloudy"} do
+		local r = card(wp, 44)
+		label(r, name, px(10, 0), UDim2.new(1, -122, 1, 0), 13)
+		button(r, "Edit", UDim2.new(1, -118, 0, 8), px(46, 28), ROW).Activated:Connect(function() edit(name) end)
+		weatherSwitches[name] = switch(r, function(on)
+			if on then
+				for other, set in weatherSwitches do if other ~= name then set(false) end end
+				if weatherName ~= name then setWeather(name) end
+			elseif weatherName == name then setWeather(nil) end
+		end)
+	end
+
+	-- richer grading for each time preset
+	local LOOKS = {Morning = {rgb(255,232,220), 0.15, 0.08, 0.5, 0.18}, Noon = {rgb(245,250,255), 0.2, 0.12, 0.3, 0.08},
+		Sunset = {rgb(255,212,185), 0.3, 0.15, 0.8, 0.28}, Midnight = {rgb(190,205,255), -0.05, 0.18, 0.9, 0}}
+	local fx, look = {}, nil
+	Run.Heartbeat:Connect(function()
+		if weatherName ~= shown then
+			shown = weatherName
+			clear()
+			apply()
+			for n, set in weatherSwitches do set(n == shown) end
+		end
+		if timeName ~= look then
+			look = timeName
+			for _, o in fx do o:Destroy() end
+			fx = {}
+			local l = look and LOOKS[look]
+			if l then
+				fx = {make("ColorCorrectionEffect", {Name = "DLPW_Color", TintColor = l[1], Saturation = l[2], Contrast = l[3]}, Lighting),
+					make("BloomEffect", {Name = "DLPW_Bloom", Intensity = l[4], Size = 32, Threshold = 1.2}, Lighting),
+					make("SunRaysEffect", {Name = "DLPW_Rays", Intensity = l[5], Spread = 0.9}, Lighting)}
+			end
+		end
+		local camPos = workspace.CurrentCamera.CFrame.Position
+		for _, h in live.hosts do
+			h.part.Position = camPos + (h.side and V3(-55, 6, 0) or V3(0, h.height, 0))
+		end
+	end)
+end
+
+---------------------------------------------------------------- cold breath and animations
+;(function()
+local function humanoid2() return player.Character and player.Character:FindFirstChildOfClass("Humanoid") end
+
+-- cold breath: puffs from the mouth while standing on snow
+do
+	local p
+	for _, e in allPages do if e.window == "Player" and e.name == "Player VFX" then p = pages.Player end end
+	local vfxPage
+	for _, e in pages.Player do if e[2].Text == "Player VFX" then vfxPage = e[1] end end
+	local attachment, puff, next_, stop = nil, nil, 0, 0
+	local function clear() if attachment then attachment:Destroy() attachment, puff = nil, nil end end
+	feature(vfxPage, "Cold Breath (on snow)", {{"Puff size", "z", 0.5, 2, 1}, {"Seconds between breaths", "e", 1, 5, 2.6}}, {
+		off = clear,
+		step = function(v)
+			local h, head = humanoid2(), player.Character and player.Character:FindFirstChild("Head")
+			if not (h and head) then return end
+			if not attachment or attachment.Parent ~= head then
+				clear()
+				attachment = make("Attachment", {Name = "DLP_Breath", Position = V3(0, -head.Size.Y * 0.18, -head.Size.Z / 2 - 0.05)}, head)
+				puff = make("ParticleEmitter", {Texture = "rbxasset://textures/particles/smoke_main.dds", Enabled = false, Rate = 45, Lifetime = NumberRange.new(0.8, 1.3),
+					Speed = NumberRange.new(1.6, 2.6), Drag = 2.5, SpreadAngle = V2(12, 12), EmissionDirection = Enum.NormalId.Front, Acceleration = V3(0, 0.7, 0),
+					Color = ColorSequence.new(rgb(235,244,255)), LightEmission = 0.35, LightInfluence = 0.6, Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-40, 40),
+					Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.75), NumberSequenceKeypoint.new(0.3, 0.55), NumberSequenceKeypoint.new(1, 1)})}, attachment)
+			end
+			local now, onSnow = os.clock(), h.FloorMaterial == Enum.Material.Snow
+			if onSnow and now > next_ then
+				stop = now + 0.45
+				-- breathe faster while moving
+				next_ = now + v.e * (h.MoveDirection.Magnitude > 0.1 and 0.55 or 1)
+			end
+			puff.Size = NumberSequence.new(0.18 * v.z, 1.2 * v.z)
+			puff.Enabled = onSnow and now < stop
+		end}).set(true)
+end
+
+---------------- emotes
+local track, stopOnMove, speed = nil, true, 1
+local status
+local function say(text) if status then status.Text = text end end
+local custom, posed = nil, {}
+local function unpose()
+	for m in posed do m.Transform = CFrame.identity end
+	table.clear(posed)
+end
+local function stopEmote()
+	if custom then custom = nil unpose() end
+	if track then track:Stop(0.2) track = nil end
+end
+local function started(t, name)
+	track = t
+	t:AdjustSpeed(speed)
+	say("Playing: " .. name)
+end
+local function playEmote(id, name)
+	local h = humanoid2()
+	if not h then return say("Waiting for your character") end
+	if h.RigType ~= Enum.HumanoidRigType.R15 then return say("Emotes need an R15 avatar") end
+	stopEmote()
+	say("Loading " .. name .. "...")
+	task.spawn(function()
+		local ok, played, t = pcall(h.PlayEmoteAndGetAnimTrackById, h, id)
+		if ok and played and t then started(t, name) else say("This game or emote blocked: " .. name) end
+	end)
+end
+local function playAnimation(id, name)
+	local h = humanoid2()
+	local animator = h and h:FindFirstChildOfClass("Animator")
+	if not animator then return say("Waiting for your character") end
+	stopEmote()
+	local a = make("Animation", {AnimationId = "rbxassetid://" .. id})
+	local ok, t = pcall(animator.LoadAnimation, animator, a)
+	if not ok then return say("Couldn't load " .. name) end
+	t.Priority, t.Looped = Enum.AnimationPriority.Action, true
+	t:Play(0.2)
+	started(t, name)
+end
+Run.Heartbeat:Connect(function()
+	local h = humanoid2()
+	if (track or custom) and stopOnMove and h and (h.MoveDirection.Magnitude > 0.1 or h.Jump) then stopEmote() say("Stopped because you moved") end
+end)
+
+local ep = page("Animation", "Emotes")
+do
+	local c = card(ep, 44)
+	status = label(c, "Pick an emote", px(10, 0), UDim2.new(1, -16, 1, 0), 13)
+	action(ep, "Stop emote", function() stopEmote() say("Stopped") end)
+	local row = card(ep, 44)
+	label(row, "Stop when I move", px(10, 0), UDim2.new(1, -70, 1, 0), 13)
+	switch(row, function(on) stopOnMove = on end)(true)
+	slider(ep, "Emote speed", 0.25, 3, 1, function(n) speed = n if track then track:AdjustSpeed(n) end end)
+end
+section(ep, "Classic (always available)")
+for _, e in {{"Wave", 507770239}, {"Point", 507770453}, {"Cheer", 507770677}, {"Laugh", 507770818}, {"Dance 1", 507771019}, {"Dance 2", 507776043}, {"Dance 3", 507777268}} do
+	action(ep, e[1], function() playAnimation(e[2], e[1]) end)
+end
+local useSet, SHADOW_SET, GOD_SET
+section(ep, "DLP custom")
+do
+--<poses>
+local A, rad, sin, I = CFrame.Angles, math.rad, math.sin, CFrame.identity
+local function D(x, y, z) return A(rad(x), rad(y or 0), rad(z or 0)) end
+local function Y(y, x) return CFrame.new(x or 0, y, 0) end
+local function P(plant, root, waist, neck, rs, ls, re, le, rh, lh, rk, lk)
+	return {plant = plant, Root = root or I, Waist = waist or I, Neck = neck or I, RightShoulder = rs or I, LeftShoulder = ls or I,
+		RightElbow = re or I, LeftElbow = le or I, RightHip = rh or I, LeftHip = lh or I, RightKnee = rk or I, LeftKnee = lk or I}
+end
+local SHADOW = {
+	idle = function(t) local b = sin(t * 2.2)
+		return P(true, Y(-0.3 + b * 0.04) * D(0, 18), D(-12 + b * 3), D(8, -18 + sin(t * 0.6) * 14),
+			D(35, 0, 18 + b * 3), D(-25, 0, -28 - b * 3), D(80), D(35), D(42, 0, 10), D(5, 0, -16), D(-55), D(-30)) end,
+	walk = function(t, p) local s = sin(p)
+		return P(true, Y(-0.2 + math.abs(math.cos(p)) * 0.12) * D(0, s * 6), D(-16, -s * 12), D(12, s * 6),
+			D(-s * 35 + 10, 0, 14), D(s * 35 + 10, 0, -14), D(40), D(40), D(s * 38 + 10, 0, 3), D(-s * 38 + 10, 0, -3),
+			D(-15 - math.max(0, math.cos(p)) * 50), D(-15 - math.max(0, -math.cos(p)) * 50)) end,
+	run = function(t, p) local s = sin(p)
+		return P(true, Y(-0.25 + math.abs(math.cos(p)) * 0.25) * D(0, s * 5), D(-38, -s * 10), D(30, s * 5),
+			D(-70 + s * 6, 0, 22), D(-70 - s * 6, 0, -22), D(8), D(8), D(s * 65 + 22), D(-s * 65 + 22),
+			D(-20 - math.max(0, math.cos(p)) * 90), D(-20 - math.max(0, -math.cos(p)) * 90)) end,
+	jump = function() return P(false, nil, D(-8), D(10), D(150, 0, 18), D(-40, 0, -40), D(20), D(25), D(80), D(-12), D(-105), D(-45)) end,
+	fall = function(t) local f = sin(t * 10) * 7
+		return P(false, nil, D(-14), D(-18), D(25, 0, 100 + f), D(25, 0, -100 + f), D(35), D(35), D(35 + f, 0, 10), D(-12 - f, 0, -10), D(-60), D(-30)) end,
+}
+local GOD = { -- the Unknown God: never touches the ground
+	idle = function(t) local b = sin(t * 1.4)
+		return P(false, Y(1.6 + b * 0.35) * D(0, sin(t * 0.35) * 10), D(8 + b * 2), D(6, sin(t * 0.5) * 12, 14),
+			D(12, 0, 62 + b * 6), D(12, 0, -62 - b * 6), D(28 + b * 8), D(28 + b * 8), D(4, 0, 4), D(32 + b * 4, 0, -4), D(-8), D(-72)) end,
+	walk = function(t) local b = sin(t * 2)
+		return P(false, Y(1.4 + b * 0.2) * D(-8), D(-4), D(10, 0, 8),
+			D(45 + b * 5, 0, 30), D(-20, 0, -38 - b * 5), D(55), D(15), D(-8, 0, 4), D(15, 0, -4), D(-20), D(-55)) end,
+	run = function(t) local b = sin(t * 7)
+		return P(false, Y(2 + sin(t * 3) * 0.2) * D(-62, 0, sin(t * 1.5) * 8), D(-6), D(52),
+			D(-30, 0, 32 + b * 3), D(-30, 0, -32 - b * 3), D(10), D(10), D(-5 + b * 4, 0, 5), D(12 - b * 4, 0, -5), D(-15), D(-35)) end,
+	jump = function(t) return P(false, Y(1.8) * D(0), D(12), D(22), D(170, 0, 20), D(170, 0, -20), D(10), D(10), D(-6, 0, 3), D(20, 0, -3), D(-10), D(-60)) end,
+	fall = function(t) local b = sin(t * 3)
+		return P(false, Y(0.8) * D(6), D(10), D(-25), D(5, 0, 92 + b * 5), D(5, 0, -92 - b * 5), D(5), D(5), D(3, 0, 2), D(28, 0, -2), D(-5), D(-65)) end,
+}
+local function half(cf, a) return I:Lerp(cf, a) end
+-- R6 has no waist, elbows or knees: fold those into the six joints it has
+local function toR6(p)
+	local undo = p.plant and p.Waist.Rotation:Inverse() or I
+	local root = p.Root
+	if p.plant then root = CFrame.new(root.Position * 0.3) * root.Rotation end
+	return {
+		RootJoint = root * p.Waist, Neck = p.Neck,
+		["Right Shoulder"] = p.RightShoulder * half(p.RightElbow, 0.4),
+		["Left Shoulder"] = p.LeftShoulder * half(p.LeftElbow, 0.4),
+		["Right Hip"] = undo * p.RightHip * half(p.RightKnee, 0.25),
+		["Left Hip"] = undo * p.LeftHip * half(p.LeftKnee, 0.25),
+	}
+end
+-- separate R6 versions for six joints (moving a whole leg or arm stands in for knees and elbows)
+local function P6(plant, root, neck, rs, ls, rh, lh)
+	root = root or I
+	local undo = plant and root.Rotation:Inverse() or I
+	return {plant = plant, RootJoint = root, Neck = neck or I, ["Right Shoulder"] = rs or I, ["Left Shoulder"] = ls or I,
+		["Right Hip"] = undo * (rh or I), ["Left Hip"] = undo * (lh or I)}
+end
+local function at(x, y, z) return CFrame.new(x, y, z) end
+SHADOW.r6 = {
+	idle = function(t) local b = sin(t * 2.2)
+		return P6(true, at(0, -0.12 + b * 0.04, 0) * D(-14 + b * 2, 28), D(10, -28 + sin(t * 0.6) * 16),
+			at(-0.25, -0.1, -0.35) * D(75 + b * 4, 0, -30), at(0.1, 0, 0.15) * D(-38, 0, -28 - b * 3),
+			at(0, 0.15, -0.2) * D(22, -10, 12), at(0, 0, 0.1) * D(-14, 0, -20)) end,
+	walk = function(t, p) local s, c = sin(p), math.cos(p)
+		local r, l = math.max(0, c), math.max(0, -c)
+		return P6(true, at(0, math.abs(c) * 0.12 - 0.08, 0) * D(-15, -s * 12), D(12, s * 12),
+			D(-s * 45 + 12, 0, 16), D(s * 45 + 12, 0, -16),
+			at(0, r * 0.55, -r * 0.25) * D(s * 42, 0, 3), at(0, l * 0.55, -l * 0.25) * D(-s * 42, 0, -3)) end,
+	run = function(t, p) local s, c = sin(p), math.cos(p)
+		local r, l = math.max(0, c), math.max(0, -c)
+		return P6(true, at(0, math.abs(c) * 0.28 - 0.15, 0) * D(-42, -s * 10), D(36, s * 8),
+			at(0, 0, 0.2) * D(-78 + s * 7, 0, 18), at(0, 0, 0.2) * D(-78 - s * 7, 0, -18),
+			at(0, r * 0.8, -r * 0.3) * D(s * 68 + 8), at(0, l * 0.8, -l * 0.3) * D(-s * 68 + 8)) end,
+	jump = function() return P6(false, D(-10), D(12), D(165, 0, 14), D(-35, 0, -50),
+		at(0, 0.7, -0.5) * D(38, 0, 6), D(-28, 0, -6)) end,
+	fall = function(t) local f = sin(t * 10) * 9
+		return P6(false, D(-18), D(-20), D(30, 0, 108 + f), D(30, 0, -108 + f),
+			at(0, 0.45, -0.35) * D(25 + f, 0, 14), D(-24 - f, 0, -14)) end,
+}
+GOD.r6 = { -- R6 god: arms and legs drift loose from the body
+	idle = function(t) local b, c = sin(t * 1.4), sin(t * 1.4 - 1)
+		return P6(false, at(0, 1.6 + b * 0.35, 0) * D(6 + b * 2, sin(t * 0.35) * 14), D(8, sin(t * 0.5) * 14, 16),
+			at(0.65, 0.25 + c * 0.25, 0) * D(16, 0, 55 + c * 8), at(-0.65, 0.25 - c * 0.25, 0) * D(16, 0, -55 + c * 8),
+			at(0.1, -0.2 + c * 0.1, 0) * D(3, 0, 4), at(-0.1, 0.45 - c * 0.15, -0.3) * D(26, 0, -6)) end,
+	walk = function(t) local b = sin(t * 2)
+		return P6(false, at(0, 1.4 + b * 0.2, 0) * D(-12, b * 6), D(12, 0, 8),
+			at(0.3, 0.3 + b * 0.15, -0.5) * D(72, 0, 14), at(-0.55, 0, 0.3) * D(-24, 0, -42),
+			D(-14, 0, 4), at(0, 0.35, -0.2) * D(12, 0, -4)) end,
+	run = function(t) local b = sin(t * 7)
+		return P6(false, at(0, 2 + sin(t * 3) * 0.2, 0) * D(-76, 0, sin(t * 1.5) * 10), D(66),
+			at(0.35, -0.3, 0.2) * D(-14, 0, 22 + b * 3), at(-0.35, -0.3, 0.2) * D(-14, 0, -22 - b * 3),
+			at(0.05, -0.25, 0) * D(-4 + b * 5, 0, 4), at(-0.05, -0.25, 0) * D(8 - b * 5, 0, -4)) end,
+	jump = function(t) return P6(false, at(0, 1.8, 0) * D(8), D(26),
+		at(0.5, 0.6, 0) * D(172, 0, 16), at(-0.5, 0.6, 0) * D(172, 0, -16), D(-6, 0, 3), at(0, 0.5, -0.3) * D(22)) end,
+	fall = function(t) local b = sin(t * 3)
+		return P6(false, at(0, 0.8, 0) * D(8), D(-28),
+			at(0.7, 0.2, 0) * D(0, 0, 92 + b * 6), at(-0.7, 0.2, 0) * D(0, 0, -92 - b * 6),
+			D(2, 0, 3), at(0, 0.6, -0.35) * D(30, 0, -3)) end,
+}
+--</poses>
+	SHADOW_SET, GOD_SET = SHADOW, GOD
+	local function voidDance(t)
+		local beat, sway = sin(t * 6), sin(t * 3)
+		return P(true, CFrame.new(sway * 0.35, math.abs(beat) * 0.25, 0) * D(0, sway * 25), D(0, -sway * 20, sway * 12), D(beat * 10, sway * 15),
+			D(20, 0, 110 + beat * 45), D(20, 0, -110 + beat * 45), D(50 + beat * 35), D(50 - beat * 35),
+			D(math.max(0, sway) * 35, 0, 6), D(math.max(0, -sway) * 35, 0, -6), D(-math.max(0, sway) * 55), D(-math.max(0, -sway) * 55))
+	end
+	action(ep, "Void Dance (custom emote)", function()
+		if not humanoid2() then return say("Waiting for your character") end
+		stopEmote()
+		custom = voidDance
+		say("Playing: Void Dance")
+	end)
+
+	local current, currentRig, label_ = nil, nil, nil
+	useSet = function(set, name, text, rig)
+		if text then label_ = text end
+		current, currentRig = set, rig
+		stopEmote()
+		unpose()
+		if label_ then label_.Text = set and ("Custom set: " .. name) or "Custom set: off" end
+	end
+
+	local clock, stride, land, wasAir, bank = 0, 0, 0, false, 0
+	local airTime, rose = 0, false
+	local joints, owner, blend = {}, nil, {}
+	Run.PreSimulation:Connect(function(dt)
+		local h, character = humanoid2(), player.Character
+		local body = character and character:FindFirstChild("HumanoidRootPart")
+		if not (h and body) then return end
+		clock += dt * speed
+		local v = body.AssemblyLinearVelocity
+		local flat = Vector3.new(v.X, 0, v.Z).Magnitude
+		local air = h.FloorMaterial == Enum.Material.Air
+		stride += dt * math.clamp(flat * 0.65, 4, 14)
+		if wasAir and not air then land = 0.25 end
+		wasAir = air
+		land = math.max(0, land - dt)
+		if air then
+			airTime += dt
+			if v.Y > 8 and airTime < 0.15 then rose = true end
+		else
+			airTime, rose = 0, false
+		end
+
+		local pose
+		if custom then
+			pose = custom(clock)
+		elseif current and currentRig == h.RigType.Name and not track and not h.Sit then
+			local state = h:GetState()
+			if state ~= Enum.HumanoidStateType.Climbing and state ~= Enum.HumanoidStateType.Swimming then
+				local move = air and ((v.Y > 0 or (rose and airTime < 0.45)) and "jump" or "fall") or flat > 12 and "run" or flat > 0.5 and "walk" or "idle"
+				local six = h.RigType == Enum.HumanoidRigType.R6
+				pose = (six and current.r6 or current)[move](clock, stride)
+				local key = six and "RootJoint" or "Root"
+				-- lean into turns, and sink on landing
+				local goal = flat > 0.5 and math.clamp(body.AssemblyAngularVelocity.Y * 4, -18, 18) or 0
+				bank += (goal - bank) * (1 - math.exp(-8 * dt))
+				pose[key] *= D(0, 0, bank)
+				if move == "jump" then
+					-- spring off, then Shadow front-flips and the Unknown God spins once
+					local flip = current == SHADOW_SET
+					local k = math.clamp((airTime - 0.06) / 0.38, 0, 1)
+					k = k * k * (3 - 2 * k)
+					local rs, ls = six and "Right Shoulder" or "RightShoulder", six and "Left Shoulder" or "LeftShoulder"
+					local rh, lh = six and "Right Hip" or "RightHip", six and "Left Hip" or "LeftHip"
+					if airTime < 0.09 then
+						pose[rs], pose[ls], pose[rh], pose[lh] = D(-55, 0, 18), D(-55, 0, -18), I, I
+						if not six then pose.RightKnee, pose.LeftKnee = I, I end
+					elseif flip and airTime < 0.42 then
+						pose[rs], pose[ls] = D(75, 0, 8), D(75, 0, -8)
+						if six then
+							pose[rh], pose[lh] = at(0, 0.6, -0.4) * D(65), at(0, 0.6, -0.4) * D(65)
+						else
+							pose[rh], pose[lh], pose.RightKnee, pose.LeftKnee = D(100), D(100), D(-125), D(-125)
+						end
+					end
+					pose[key] *= flip and D(-360 * k) or D(0, 360 * k)
+				end
+				if land > 0 and pose.plant then pose[key] = CFrame.new(0, -land * (six and 0.7 or 1.6), 0) * pose[key] end
+			end
+		end
+		if not pose then
+			if next(blend) then table.clear(blend) unpose() end
+			return
+		end
+
+		if owner ~= character or #joints == 0 or not joints[1].Parent then
+			owner, joints = character, {}
+			table.clear(blend)
+			for _, m in character:GetDescendants() do
+				if m:IsA("Motor6D") or m:IsA("AnimationConstraint") then table.insert(joints, m) end
+			end
+		end
+		if h.RigType == Enum.HumanoidRigType.R6 and not pose.RootJoint then pose = toR6(pose) end
+		local alpha = 1 - math.exp(-14 * dt)
+		for _, m in joints do
+			local target = pose[m.Name]
+			if target then
+				local frame = m:IsA("Motor6D") and m.C0 or m.Attachment0 and m.Attachment0.CFrame
+				local r = frame and frame.Rotation or I
+				blend[m] = (blend[m] or m.Transform):Lerp(r:Inverse() * target * r, alpha)
+				m.Transform = blend[m]
+				posed[m] = true
+			end
+		end
+	end)
+
+end
+section(ep, "Emote catalog")
+local searchCard = card(ep, 40)
+local box = round(make("TextBox", {PlaceholderText = "Search emotes, then press enter", Text = "", Position = px(8, 6), Size = UDim2.new(1, -16, 0, 28), BackgroundColor3 = ROW,
+	TextColor3 = WHITE, PlaceholderColor3 = GREY, TextSize = 13, Font = Enum.Font.BuilderSansMedium, ClearTextOnFocus = false, ZIndex = 2}, searchCard), 8)
+local officialOnly, results, cells, loading, more, request = true, nil, {}, false, nil, 0
+local function addCells(list)
+	for _, item in list do
+		local b = stroke(button(ep, "", nil, cellSize(ep, 52), CARD), WHITE, 1, 0.9)
+		b.LayoutOrder = 1000 + #cells
+		make("ImageLabel", {Position = px(5, 5), Size = px(42, 42), BackgroundTransparency = 1, Image = `rbxthumb://type=Asset&id={item.Id}&w=150&h=150`, ZIndex = 3}, b)
+		label(b, item.Name, px(54, 2), UDim2.new(1, -60, 1, -4), 12)
+		b.Activated:Connect(function() playEmote(item.Id, item.Name) end)
+		table.insert(cells, b)
+	end
+end
+local function load(fresh)
+	if loading and not fresh then return end
+	request += 1
+	local mine = request
+	loading = true
+	if fresh then
+		for _, b in cells do b:Destroy() end
+		table.clear(cells)
+		results = nil
+	end
+	more.Text = "Loading..."
+	task.spawn(function()
+		local ok, list = pcall(function()
+			if not results then
+				local q = CatalogSearchParams.new()
+				q.AssetTypes = {Enum.AvatarAssetType.EmoteAnimation}
+				q.SearchKeyword = box.Text
+				q.SortType = Enum.CatalogSortType.MostFavorited
+				if officialOnly then q.CreatorName = "Roblox" end
+				local found = game:GetService("AvatarEditorService"):SearchCatalog(q)
+				if mine ~= request then return {} end
+				results = found
+			else
+				results:AdvanceToNextPageAsync()
+			end
+			return results:GetCurrentPage()
+		end)
+		if mine ~= request then return end
+		loading = false
+		if not ok then results = nil more.Text = "Catalog didn't answer, tap to retry" return end
+		addCells(list)
+		more.Text = results.IsFinished and (#cells == 0 and "Nothing found" or "That's all of them") or "Load more"
+	end)
+end
+local source
+source = action(ep, "Showing: Roblox emotes", function()
+	officialOnly = not officialOnly
+	source.Text = officialOnly and "Showing: Roblox emotes" or "Showing: everyone's emotes"
+	load(true)
+end)
+more = action(ep, "Load more", function()
+	if results and results.IsFinished then return end
+	load(false)
+end)
+more.Parent.LayoutOrder = more.Parent.LayoutOrder
+more.LayoutOrder = 100000
+box.FocusLost:Connect(function() load(true) end)
+local asked = false
+ep:GetPropertyChangedSignal("Visible"):Connect(function() if ep.Visible and not asked then asked = true load(true) end end)
+screens.Animation:GetPropertyChangedSignal("Visible"):Connect(function() if screens.Animation.Visible and ep.Visible and not asked then asked = true load(true) end end)
+
+---------------- animation packs: walk, run, idle, jump, fall, climb
+local PACKS = {
+	{"Ninja", 656117400, 656118341, 656121766, 656118852, 656117878, 656115606, 656114359},
+	{"Robot", 616088211, 616089559, 616095330, 616091570, 616090535, 616087089, 616086039},
+	{"Zombie", 616158929, 616160636, 616168032, 616163682, 616161997, 616157476, 616156119},
+	{"Levitation", 616006778, 616008087, 616013216, 616010382, 616008936, 616005863, 616003713},
+	{"Stylish", 616136790, 616138447, 616146177, 616140816, 616139451, 616134815, 616133594},
+	{"Superhero", 616111295, 616113536, 616122287, 616117076, 616115533, 616108001, 616104706},
+	{"Toy", 782841498, 782845736, 782843345, 782842708, 782847020, 782846423, 782843869},
+	{"Werewolf", 1083195517, 1083214717, 1083178339, 1083216690, 1083218792, 1083189019, 1083182000},
+	{"Vampire", 1083445855, 1083450166, 1083473930, 1083462077, 1083455352, 1083443587, 1083439238},
+	{"Elder", 845397899, 845400520, 845403856, 845386501, 845398858, 845396048, 845392038},
+	{"Astronaut", 891621366, 891633237, 891667138, 891636393, 891627522, 891617961, 891609353},
+	{"Knight", 657595757, 657568135, 657552124, 657564596, 658409194, 657600338, 658360781},
+	{"Mage", 707742142, 707855907, 707897309, 707861613, 707853694, 707829716, 707826056},
+	{"Pirate", 750781874, 750782770, 750785693, 750783738, 750782230, 750780242, 750779899},
+	{"Cartoony", 742637544, 742638445, 742640026, 742638842, 742637942, 742637151, 742636889},
+	{"Bubbly", 910004836, 910009958, 910034870, 910025107, 910016857, 910001910, 909997997},
+}
+local SLOTS = {{"idle", "Animation1", 2}, {"idle", "Animation2", 3}, {"walk", "WalkAnim", 4}, {"run", "RunAnim", 5}, {"jump", "JumpAnim", 6}, {"fall", "FallAnim", 7}, {"climb", "ClimbAnim", 8}}
+local chosen, originals = nil, setmetatable({}, {__mode = "k"})
+local ap = page("Animation", "Animations")
+local customOff
+do
+	local c = card(ap, 44)
+	local text = label(c, "Custom set: off", px(10, 0), UDim2.new(1, -16, 1, 0), 13)
+	local toggles, active = {}, nil
+	customOff = function()
+		for _, set in toggles do set(false) end
+	end
+	for _, rig in {"R15", "R6"} do
+		section(ap, rig .. " custom animations")
+		for _, entry in {{"Shadow", SHADOW_SET}, {"Unknown God", GOD_SET}} do
+			local row = card(ap, 44)
+			label(row, rig .. " " .. entry[1], px(10, 0), UDim2.new(1, -70, 1, 0), 13)
+			local set
+			set = switch(row, function(on)
+				if on then
+					for _, other in toggles do
+						if other ~= set then other(false) end
+					end
+					active = set
+					useSet(entry[2], rig .. " " .. entry[1], text, rig)
+					local h = humanoid2()
+					if h and h.RigType.Name ~= rig then text.Text = "Needs an " .. rig .. " avatar, yours is " .. h.RigType.Name end
+				elseif active == set then
+					active = nil
+					useSet(nil, nil, text)
+				end
+			end)
+			table.insert(toggles, set)
+		end
+	end
+end
+local packCard = card(ap, 44)
+local packStatus = label(packCard, "Using your own animations", px(10, 0), UDim2.new(1, -16, 1, 0), 13)
+local function applyPack()
+	local h = humanoid2()
+	local animate = player.Character and player.Character:FindFirstChild("Animate")
+	if not (h and animate) then packStatus.Text = "No Animate script in this game" return end
+	if h.RigType ~= Enum.HumanoidRigType.R15 then packStatus.Text = "Animation packs need R15" return end
+	local was = originals[animate]
+	if not was then was = {} originals[animate] = was end
+	animate.Disabled = true
+	for _, t in h:GetPlayingAnimationTracks() do t:Stop(0) end
+	for i, slot in SLOTS do
+		local folder = animate:FindFirstChild(slot[1])
+		local a = folder and folder:FindFirstChild(slot[2])
+		if a then
+			was[i] = was[i] or a.AnimationId
+			a.AnimationId = chosen and "http://www.roblox.com/asset/?id=" .. chosen[slot[3]] or was[i]
+		end
+	end
+	animate.Disabled = false
+	h:ChangeState(Enum.HumanoidStateType.Landed)
+	packStatus.Text = chosen and ("Wearing: " .. chosen[1]) or "Using your own animations"
+end
+action(ap, "My own animations", function() chosen = nil applyPack() end)
+section(ap, "Animation packs")
+for _, pack in PACKS do
+	action(ap, pack[1], function() customOff() chosen = pack applyPack() end)
+end
+player.CharacterAdded:Connect(function(character)
+	stopEmote()
+	if chosen and character:WaitForChild("Animate", 10) then task.wait(0.5) applyPack() end
+end)
+end)()
+
+---------------------------------------------------------------- home
+do
+	local p = make("ScrollingFrame", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3,
+		AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new()}, screens.Home)
+	local function panel(parent, x, y, w, h)
+		local f = round(make("Frame", {Position = px(x, y), Size = px(w, h), BackgroundColor3 = CARD, BackgroundTransparency = 0.3}, parent), 12)
+		return stroke(f, WHITE, 1, 0.9)
+	end
+	local function heading(f, text, x, y)
+		local l = label(f, text, px(x, y), px(170, 14), 11, accent, Enum.Font.BuilderSansExtraBold)
+		themed(function() l.TextColor3 = accent:Lerp(WHITE, 0.35) end)
+	end
+	local top = panel(p, 1, 1, 450, 100)
+	local face = round(make("ImageLabel", {Position = px(14, 14), Size = px(72, 72), BackgroundColor3 = ROW, Image = avatarImage}, top))
+	local ring = make("UIStroke", {Thickness = 2.5}, face)
+	themed(function() ring.Color = accent end)
+	round(make("Frame", {Position = px(72, 70), Size = px(13, 13), BackgroundColor3 = rgb(60,220,140), BorderSizePixel = 0, ZIndex = 3}, top))
+	heading(top, "WELCOME BACK", 102, 12)
+	label(top, player.DisplayName, px(102, 26), px(240, 26), 23, WHITE, Enum.Font.BuilderSansExtraBold)
+	label(top, "@" .. player.Name, px(102, 51), px(240, 16), 13, GREY)
+	for i, text in {"ID " .. player.UserId, (player.AccountAge or 0) .. " days old"} do
+		round(make("TextLabel", {Position = px(102 + (i - 1) * 118, 72), Size = px(110, 19), BackgroundColor3 = ROW, BackgroundTransparency = 0.4,
+			Text = text, TextColor3 = WHITE, TextSize = 12, Font = Enum.Font.BuilderSansMedium}, top))
+	end
+	local count = panel(top, 352, 14, 86, 72)
+	heading(count, "PLAYERS", 20, 8)
+	local players = label(count, "1", px(0, 24), UDim2.new(1, 0, 0, 28), 27, WHITE, Enum.Font.BuilderSansExtraBold)
+	players.TextXAlignment = Enum.TextXAlignment.Center
+	local most = label(count, "of " .. (Players.MaxPlayers or 0) .. " max", px(0, 53), UDim2.new(1, 0, 0, 14), 11, GREY)
+	most.TextXAlignment = Enum.TextXAlignment.Center
+	local live = panel(p, 1, 109, 221, 150)
+	heading(live, "SERVER LIVE", 12, 10)
+	label(live, "FPS", px(12, 30), px(90, 14), 12, GREY)
+	label(live, "PING (ms)", px(115, 30), px(90, 14), 12, GREY)
+	local fps = label(live, "-", px(12, 46), px(95, 32), 28, WHITE, Enum.Font.BuilderSansExtraBold)
+	local ping = label(live, "-", px(115, 46), px(95, 32), 28, WHITE, Enum.Font.BuilderSansExtraBold)
+	label(live, "SERVER  " .. (game.JobId ~= "" and game.JobId:sub(1, 13) or "studio"), px(12, 88), px(200, 14), 11, GREY)
+	stats.Visible = false
+	local bar = round(make("Frame", {Position = px(12, 130), Size = px(197, 6), BackgroundColor3 = ROW, BorderSizePixel = 0}, live))
+	local fill = round(make("Frame", {Size = UDim2.fromScale(0, 1), BackgroundColor3 = accent, BorderSizePixel = 0}, bar))
+	local credit = panel(p, 230, 109, 221, 150)
+	heading(credit, "DLP SHADER STUDIO", 12, 10)
+	label(credit, "Made by Jynwin25\nBuilt with help from Claude (AI)", px(12, 30), px(198, 40), 13)
+	label(credit, #features .. " features ready", px(12, 76), px(198, 18), 12, GREY)
+	local go = button(credit, "Open World presets", px(12, 108), px(197, 30), accent)
+	themed(function() go.BackgroundColor3 = accent end)
+	go.Activated:Connect(function() for _, e in allPages do if e.window == "World" and e.name == "Presets" then e.open() end end end)
+	local last, frames = os.clock(), 0
+	Run.Heartbeat:Connect(function()
+		frames += 1
+		local span = os.clock() - last
+		if span < 0.5 or not screens.Home.Visible then return end
+		fps.Text, frames, last = tostring(math.floor(frames / span)), 0, os.clock()
+		local n = #Players:GetPlayers()
+		players.Text = tostring(n)
+		local ok, seconds = pcall(function() return player:GetNetworkPing() end)
+		ping.Text = ok and tostring(math.floor(seconds * 1000)) or "-"
+		fill.Size, fill.BackgroundColor3 = UDim2.fromScale(math.clamp(n / math.max(1, Players.MaxPlayers or 1), 0, 1), 1), accent
+	end)
+end
+
+---------------------------------------------------------------- input and loop
+GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(dock)
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+local moving, from, at, sizing, pull, dragged
+local function sameFinger(i, start) return i.UserInputType ~= Enum.UserInputType.Touch or i == start end
+header.InputBegan:Connect(function(i) if pressed(i) then moving, from, at = i, i.Position, main.Position end end)
+grip.InputBegan:Connect(function(i)
+	if not (resizable and pressed(i)) then return end
+	local center = main.AbsolutePosition + main.AbsoluteSize / 2
+	sizing = {input = i, center = center, dist = math.max(1, (V2(i.Position.X, i.Position.Y) - center).Magnitude), scale = scale.Scale / baseScale()}
+end)
+launcher.InputBegan:Connect(function(i)
+	if not pressed(i) then return end
+	dragged = false
+	if movable then
+		local pos, v = launcher.Position, floating.AbsoluteSize
+		pull = {input = i, from = i.Position, at = V2(pos.X.Scale * v.X + pos.X.Offset, pos.Y.Scale * v.Y + pos.Y.Offset)}
+	end
+end)
+UIS.InputChanged:Connect(function(i)
+	if i.UserInputType ~= Enum.UserInputType.Touch and i.UserInputType ~= Enum.UserInputType.MouseMovement then return end
+	if sizing then
+		if not sameFinger(i, sizing.input) then return end
+		userScale = math.clamp(sizing.scale * (V2(i.Position.X, i.Position.Y) - sizing.center).Magnitude / sizing.dist, 0.6, 1.5)
+		fit()
+	elseif pull then
+		if not sameFinger(i, pull.input) then return end
+		local d, v, half = i.Position - pull.from, floating.AbsoluteSize, 23 * userScale
+		if V2(d.X, d.Y).Magnitude > 6 then dragged = true end
+		if dragged then
+			placed = UDim2.fromScale(math.clamp(pull.at.X + d.X, half, v.X - half) / v.X, math.clamp(pull.at.Y + d.Y, half, v.Y - half) / v.Y)
+			dock()
+		end
+	elseif drag then
+		if sameFinger(i, drag.input) then drag.move(i.Position) end
+	elseif moving and sameFinger(i, moving) then
+		local d = i.Position - from
+		main.Position = at + px(d.X, d.Y)
+	end
+end)
+UIS.InputEnded:Connect(function(i)
+	if pressed(i) then
+		if drag and drag.page then drag.page.ScrollingEnabled = true end
+		drag, moving, sizing, pull = nil, nil, nil, nil
+	end
+end)
+local clock, thunder = 0, nil
+Run.Heartbeat:Connect(function(dt)
+	for _, f in features do if f.on and f.def.step then f.def.step(f.v, dt) end end
+	swirl()
+	if host then
+		local offset = emitter.EmissionDirection == Enum.NormalId.Right and V3(-45, 5, 0) or V3(0, 35, 0)
+		host.Position = cam().CFrame.Position + offset
+	end
+	if weatherName and WEATHER[weatherName].flash and os.clock() > nextFlash then
+		nextFlash = os.clock() + 4 + math.random() * 6
+		thunder = thunder or make("ColorCorrectionEffect", {Name = "DLP_Flash"}, Lighting)
+		thunder.Brightness = 0.55
+		Tween:Create(thunder, TweenInfo.new(0.5), {Brightness = 0}):Play()
+	end
+	clock += dt
+	if clock > 0.5 and dt > 0 then clock = 0 stats.Text = math.floor(1 / dt) .. " FPS  •  " .. #Players:GetPlayers() .. " playing" end
+end)
+local busy = false
+local function uiSound(file, pitch)
+	local s = make("Sound", {SoundId = "rbxasset://sounds/" .. file, Volume = uiVolume, PlaybackSpeed = pitch or 1}, game:GetService("SoundService"))
+	s:Play()
+	task.delay(2, s.Destroy, s)
+end
+local function setOpen(open)
+	if busy then return end
+	busy = true
+	uiSound("electronicpingshort.wav", open and 1.2 or 0.7)
+	if open then
+		main.Visible = true
+		fit()
+		local goal = scale.Scale
+		scale.Scale, main.Rotation = goal * 0.3, -8
+		Tween:Create(scale, TweenInfo.new(0.45, Enum.EasingStyle.Back), {Scale = goal}):Play()
+		Tween:Create(main, TweenInfo.new(0.45, Enum.EasingStyle.Back), {Rotation = 0}):Play()
+		task.wait(0.45)
+	else
+		closePopups()
+		Tween:Create(scale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.In), {Scale = 0.01}):Play()
+		Tween:Create(main, TweenInfo.new(0.3), {Rotation = 8}):Play()
+		task.wait(0.3)
+		main.Visible, main.Rotation = false, 0
+	end
+	busy = false
+end
+close.Activated:Connect(function() setOpen(false) end)
+maximize.Activated:Connect(function() userScale = userScale > 1.05 and 1 or 1.3 fit() end)
+launcher.Activated:Connect(function()
+	if dragged then dragged = false return end
+	setOpen(not main.Visible)
+end)
+local function clicky(o)
+	if o:IsA("GuiButton") and o ~= close then o.Activated:Connect(function() uiSound("clickfast.wav") end) end
+end
+for _, o in gui:GetDescendants() do clicky(o) end
+gui.DescendantAdded:Connect(clicky)
+show("Home")
+overlay.Parent = playerGui
+gui.Parent = playerGui
+floating.Parent = playerGui
+fit()
+
+-- notifications
+local notify
+do
+	local enabled, spot = true, UDim2.fromScale(0.78, 0.14)
+	if playerGui:FindFirstChild("DLPNotify") then playerGui.DLPNotify:Destroy() end
+	local ng = make("ScreenGui", {Name = "DLPNotify", ResetOnSpawn = false, DisplayOrder = 40, ZIndexBehavior = Enum.ZIndexBehavior.Sibling}, playerGui)
+	local function popup(title, text)
+		local f = round(make("Frame", {AnchorPoint = MID, Position = spot, Size = px(250, 62), BackgroundColor3 = BG, Active = true}, ng), 12)
+		stroke(f, accent, 1.5)
+		label(f, title, px(12, 6), UDim2.new(1, -20, 0, 22), 16, WHITE, Enum.Font.BuilderSansExtraBold)
+		label(f, text, px(12, 30), UDim2.new(1, -20, 0, 24), 13, GREY)
+		return f
+	end
+	notify = function(title, text)
+		if not enabled then return end
+		local f = popup(title, text)
+		local grow = make("UIScale", {Scale = 0.3}, f)
+		Tween:Create(grow, TweenInfo.new(0.35, Enum.EasingStyle.Back), {Scale = 1}):Play()
+		uiSound("electronicpingshort.wav", 1.4)
+		task.delay(4, f.Destroy, f)
+	end
+	local p = page("Settings", "Alerts")
+	local row = card(p, 44)
+	label(row, "Notifications", px(12, 0), UDim2.new(1, -80, 1, 0), 16)
+	switch(row, function(on) enabled = on end)(true)
+	action(p, "Edit notification position", function()
+		main.Visible = false
+		local sample = popup("Drag me", "Then tap Done")
+		local done = button(ng, "Done", UDim2.new(0.5, -50, 1, -70), px(100, 40), accent)
+		local held
+		local c1 = sample.InputBegan:Connect(function(i) if pressed(i) then held = i end end)
+		local c2 = UIS.InputChanged:Connect(function(i)
+			if held and (i == held or i.UserInputType == Enum.UserInputType.MouseMovement) then
+				local size, at = ng.AbsoluteSize, V2(i.Position.X, i.Position.Y) - ng.AbsolutePosition
+				spot = UDim2.fromScale(math.clamp(at.X / size.X, 0.12, 0.88), math.clamp(at.Y / size.Y, 0.08, 0.92))
+				sample.Position = spot
+			end
+		end)
+		local c3 = UIS.InputEnded:Connect(function(i) if pressed(i) then held = nil end end)
+		done.Activated:Connect(function()
+			c1:Disconnect() c2:Disconnect() c3:Disconnect()
+			sample:Destroy() done:Destroy()
+			main.Visible = true
+			notify("Position saved", "Notifications will show here")
+		end)
+	end)
+end
+
+-- intro when the script is executed
+task.spawn(function()
+	local intro = make("ScreenGui", {Name = "DLPIntro", DisplayOrder = 50, ScreenInsets = Enum.ScreenInsets.None, ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling}, playerGui)
+	local shade = make("Frame", {Size = UDim2.fromScale(1, 1), BackgroundColor3 = BLACK, BackgroundTransparency = 1}, intro)
+	local art = make("Frame", {AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.35), Size = px(0, 0), BackgroundTransparency = 1}, shade)
+	earthArt(art)
+	local count = label(shade, "Loading...", UDim2.new(0, 0, 0.35, 166), UDim2.new(1, 0, 0, 24), 15, GREY)
+	count.TextXAlignment = Enum.TextXAlignment.Center
+	local name = label(shade, "DLP  SHADER STUDIO", UDim2.new(0, 0, 0.35, 100), UDim2.new(1, 0, 0, 34), 26, WHITE, Enum.Font.BuilderSansExtraBold)
+	name.TextXAlignment = Enum.TextXAlignment.Center
+	local track = round(make("Frame", {AnchorPoint = MID, Position = UDim2.new(0.5, 0, 0.35, 150), Size = px(220, 6), BackgroundColor3 = ROW}, shade))
+	local fill = round(make("Frame", {Size = UDim2.fromScale(0, 1), BackgroundColor3 = accent}, track))
+	launcher.Visible = false
+	uiSound("electronicpingshort.wav", 0.6)
+	Tween:Create(shade, TweenInfo.new(0.3), {BackgroundTransparency = 0.25}):Play()
+	Tween:Create(art, TweenInfo.new(0.7, Enum.EasingStyle.Back), {Size = px(120, 120)}):Play()
+	local assets = {}
+	for _, root in {gui, floating, overlay, game:GetService("ReplicatedStorage"):FindFirstChild("DLPVfx")} do
+		for _, o in root:GetDescendants() do
+			if o:IsA("ImageLabel") or o:IsA("ImageButton") or o:IsA("ParticleEmitter") or o:IsA("Sound") or o:IsA("Beam") then table.insert(assets, o) end
+		end
+	end
+	local done, total, started = 0, math.max(#assets, 1), os.clock()
+	task.spawn(function()
+		local Content = game:GetService("ContentProvider")
+		for _, o in assets do pcall(Content.PreloadAsync, Content, {o}) done += 1 end
+		done = total
+	end)
+	repeat
+		task.wait()
+		local shownCount = math.min(done, math.floor((os.clock() - started) / 1.8 * total))
+		fill.Size = UDim2.fromScale(shownCount / total, 1)
+		count.Text = `Loaded {shownCount} of {total} things ({math.floor(shownCount / total * 100)}%)`
+	until shownCount >= total or os.clock() - started > 10
+	task.wait(0.3)
+	count.Visible = false
+	Tween:Create(art, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.In), {Size = px(0, 0)}):Play()
+	Tween:Create(shade, TweenInfo.new(0.35), {BackgroundTransparency = 1}):Play()
+	name.Visible, track.Visible = false, false
+	task.wait(0.4)
+	intro:Destroy()
+	launcher.Visible = true
+	launcher.Size = px(0, 0)
+	Tween:Create(launcher, TweenInfo.new(0.4, Enum.EasingStyle.Back), {Size = px(52, 52)}):Play()
+	setOpen(true)
+	notify("DLP loaded", #features .. " features are ready")
+end)
